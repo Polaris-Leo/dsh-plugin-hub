@@ -7,6 +7,7 @@ import {
   Modal,
   Switch,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Feed } from './live.js'
 import { Batch } from './batch.jsx'
 import {
   hasPanel,
@@ -429,26 +430,26 @@ function Sheet({ market, dialog, source, close, act, commit, locked, canOpen }) 
     </Modal>
   )
 }
-function Reminders({ connection }) {
+function Reminders({ connection, feed }) {
   const [rows, set] = React.useState([])
   React.useEffect(() => {
-    let active = true,
-      timer
+    let latest = 0
     async function read() {
+      const request = ++latest
       try {
         const r = await connection.rpc.call('/polaris-plugin-hub', 'reminders', {})
-        if (active && r.ok) set(r.value)
+        if (request === latest && r.ok) set(r.value)
       } catch {
-      } finally {
-        if (active) timer = setTimeout(read, 5000)
+        // A fresh snapshot follows a reconnect.
       }
     }
+    const off = feed.on('reminders', read)
     read()
     return () => {
-      active = false
-      clearTimeout(timer)
+      latest++
+      off()
     }
-  }, [connection])
+  }, [connection, feed])
   return rows.map((x) => (
     <div key={x.id} role="status" className="ph-info">
       {x.message}
@@ -456,6 +457,9 @@ function Reminders({ connection }) {
   ))
 }
 function Panel({ connection }) {
+  const feed = React.useMemo(() => new Feed(), [connection])
+  const [connected, setConnected] = React.useState(true)
+  React.useEffect(() => feed.start(connection, setConnected), [connection, feed])
   const [market, navigate] = React.useState(false)
   const views = React.useRef([
     { filter: 'all', query: '' },
@@ -466,16 +470,17 @@ function Panel({ connection }) {
   const restoreFocus = React.useRef(null)
   return (
     <section className="ph-panel" aria-label="子插件中心">
-      <Reminders connection={connection} />
+      {!connected && <p role="status" className="ph-info">实时同步已中断，正在重新连接…</p>}
+      <Reminders connection={connection} feed={feed} />
       <Workspace
-        {...{ connection, market, active, items, switchTo, sync }}
+        {...{ connection, feed, market, active, items, switchTo, sync }}
         back={() => {
           restoreFocus.current = active
           switchTo(null)
         }}
       />
       <Page
-        {...{ active, switchTo, sync, restoreFocus }}
+        {...{ active, switchTo, sync, restoreFocus, feed }}
         key={String(market)}
         connection={connection}
         market={market}
@@ -485,7 +490,7 @@ function Panel({ connection }) {
     </section>
   )
 }
-function Page({ connection, market, navigate, hubView, active, switchTo, sync, restoreFocus }) {
+function Page({ connection, feed, market, navigate, hubView, active, switchTo, sync, restoreFocus }) {
   const [state, set] = React.useState()
   const [busy, work] = React.useState({ action: 'list' })
   const [error, fail] = React.useState('')
@@ -630,6 +635,22 @@ function Page({ connection, market, navigate, hubView, active, switchTo, sync, r
     }
   }
   const viewing = !!active
+  React.useEffect(() => {
+    if (viewing || market) return
+    let latest = 0
+    const off = feed.on('library', async () => {
+      const request = ++latest
+      const current = seq.current
+      const result = await connection.rpc.call('/polaris-plugin-hub', 'library', {})
+      if (request !== latest || current !== seq.current || !result.ok) return
+      set(result.value)
+      sync(result.value.writable ? result.value.items : [])
+    })
+    return () => {
+      latest++
+      off()
+    }
+  }, [connection, feed, viewing, market, sync])
   React.useEffect(() => {
     if (viewing) return
     run()

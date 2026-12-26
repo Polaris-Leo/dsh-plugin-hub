@@ -27,17 +27,28 @@ export function activate(store) {
     fields(t)
     if (!t.id || typeof t.id !== 'string') throw Error('Invalid task')
   }
-  let last
-  function tick() {
-    const now = local(new Date())
-    const count = tasks.filter((t) => !t.completedAt && t.due && t.due <= now).length
+  let last, timer
+  function schedule(fromClock = false) {
+    clearTimeout(timer)
+    const now = Date.now()
+    let count = 0,
+      next = Infinity
+    for (const task of tasks) {
+      if (task.completedAt || !task.due) continue
+      const due = new Date(task.due).getTime()
+      if (due <= now) count++
+      else next = Math.min(next, due)
+    }
     if (last !== count) {
       last = count
       store.remind(count ? '有 ' + count + ' 项待办已到期。' : '')
+      // Writes already notify subscribers. A deadline can pass without a write.
+      if (fromClock) store.invalidate?.()
     }
+    // Node clamps longer delays to 1 ms.
+    if (Number.isFinite(next)) timer = setTimeout(() => schedule(true), Math.min(next - now, 2 ** 31 - 1))
   }
-  tick()
-  setInterval(tick, 5000)
+  schedule()
   // No awaits between validation, durable write and replacing the in-memory list.
   return (method, args = {}) => {
     const now = local(new Date())
@@ -69,7 +80,7 @@ export function activate(store) {
     }
     store.write(next)
     tasks = next
-    tick()
+    schedule()
     return task
   }
 }

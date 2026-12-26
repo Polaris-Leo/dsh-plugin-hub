@@ -1,4 +1,4 @@
-# 子模块开发与接入规范 · v0.5.0
+# 子模块开发与接入规范 · v0.6.0
 
 **一个业务模块对应 `plugins/<id>/` 下的一份 `module.json`。** 它可以有一个 UI、一个常驻服务、多个 Tool 和多个 Skill。所有能力共用版本号、安装记录和启用开关。框架负责装载、会话注册和释放。模块作者只需提供清单、入口及测试。
 
@@ -95,9 +95,43 @@ plugins/reading-count/
 `ui.entry` 以浏览器 ESM 打包，使用传入的 React 和组件，例如 `Button`、`Input`。不要在页面中另起 React 根、打包第二份 React、直接依赖 Node 或访问框架管理 RPC。组件属性由框架提供。
 
 - `call(method, args?)` 返回 Promise。只有声明服务才能调用后台。处理等待、失败和重复点击，参数与结果使用可 JSON 序列化的值。调用前后核对当前页面，避免旧请求覆盖新数据。
-- `visible` 表示当前页面可见。切换、返回首页或浏览市场时，已打开的组件通常仍挂载，草稿可保留。隐藏时暂停轮询和快捷键、关闭浮层，卸载时释放资源。关闭中心、停用、卸载或更新会丢弃对应临时状态。
+- `visible` 表示当前页面可见。切换、返回首页或浏览市场时，已打开的组件通常仍挂载，草稿可保留。隐藏时暂停订阅和快捷键、关闭浮层，卸载时释放资源。关闭中心、停用、卸载或更新会丢弃对应临时状态。
 - 在 `ui.css` 显式声明样式文件，例如 `"css": "client.css"`。样式仅在可见时挂载，给选择器加模块前缀。测试窄屏、深浅色、键盘操作与焦点恢复。
-- 工具修改数据后，页面需要主动刷新。可在恢复可见时读取，或像[待办事项页面](../plugins/todo/client.jsx)一样仅在可见时轮询。当前接口没有自动推送业务数据的订阅。
+- `subscribe(listener)` 是可选的页面属性，从 0.6 开始可用。它返回取消订阅函数。回调不接收业务数据，只提示重新取数。
+
+### 订阅服务变化
+
+组合包的 UI 和工具经同一个服务变更状态。服务调用 `store.write(next)` 成功后，框架通知同一宿主内该模块当前版本的可见页面。时间到期或内存状态更新时可调用 `store.invalidate()`。只读方法不要发送通知，以免刷新触发循环。无需新增清单字段或自行建立连接。
+
+先订阅再读取，避免初次读取时漏掉变更。收到通知时查询完整快照，快速连续变化可能合并。恢复显示时重新读取。仅替换业务结果，保留输入和筛选。忽略已卸载页面的回包和乱序的旧结果。
+
+```jsx
+function Counter({ call, visible, subscribe }) {
+  const [count, setCount] = React.useState(null)
+  React.useEffect(() => {
+    if (!visible) return
+    let seq = 0
+    async function refresh() {
+      const request = ++seq
+      try {
+        const next = await call('read')
+        if (request === seq) setCount(next.count)
+      } catch {
+        if (request === seq) setCount(null)
+      }
+    }
+    const off = subscribe?.(refresh)
+    refresh()
+    return () => {
+      seq++
+      off?.()
+    }
+  }, [call, visible, subscribe])
+  return <span>{count ?? '—'}</span>
+}
+```
+
+旧框架上使用 `subscribe?.(...)` 和 `store.invalidate?.()`，提供手动刷新。写操作完成后也要确保显示最新快照。[计数器模板](../scripts/templates/panel.jsx) 和[待办事项](../plugins/todo/client.jsx) 在写入期间暂停订阅，结束时重读。
 
 ### 服务与存储
 
@@ -106,7 +140,8 @@ plugins/reading-count/
 | 组合服务 API | 适用范围 |
 | --- | --- |
 | `store.read()` | 同步读取本配置、本模块的小型 JSON 数据，文件缺失时返回 `null`。遇到损坏数据应报错，避免覆盖原数据 |
-| `store.write(next)` | 在请求处理阶段同步原子替换整份 JSON。写成功后再更新内存。不要在导入或 `activate` 阶段写入 |
+| `store.write(next)` | 在请求处理阶段同步原子替换整份 JSON。写成功后自动通知。请在同一同步调用内更新内存。不要在导入或 `activate` 阶段写入 |
+| `store.invalidate()` | 通知可见 UI 重新读取本模块，不传参数。用于时间到期或纯内存状态变化，写盘成功后无需再调 |
 | `store.remind(text)` | 设置一条中心内的提示，最多保留 140 个 UTF-16 代码单元。传空串清除。不会触发系统通知 |
 
 启动和每次请求的超时各为 10 秒。超时会终止整个 Worker，其他挂起请求也失败。耗时工作宜快速返回任务 ID，另提供进度查询。多个请求可能交错，写入路径需避免在读改写之间被其他请求打断。文件原子替换无法防止并发覆盖。

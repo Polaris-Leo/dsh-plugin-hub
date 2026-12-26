@@ -1,6 +1,7 @@
 import * as React from 'react'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
 import { switchable, retained } from './view.js'
+import { dataKey, deliver } from './live.js'
 import { Artwork, Icon } from './icons.jsx'
 const { Button } = primitives
 export const kind = (type) =>
@@ -59,21 +60,30 @@ async function load(client) {
     URL.revokeObjectURL(url)
   }
 }
-function ModulePage({ connection, row, visible }) {
+function ModulePage({ connection, row, visible, feed }) {
+  const { id, localRevision } = row
+  const listeners = React.useMemo(() => new Set(), [])
+  const subscribe = React.useCallback((listener) => {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  }, [listeners])
+  React.useLayoutEffect(() => {
+    if (visible) return feed.on(dataKey(id, localRevision), () => deliver(listeners))
+  }, [feed, id, localRevision, visible, listeners])
   const [loaded, set] = React.useState()
   const [error, fail] = React.useState('')
   const request = React.useCallback(
     async (action, method, args) => {
       const result = await connection.rpc.call('/polaris-plugin-hub', action, {
-        id: row.id,
-        localRevision: row.localRevision,
+        id,
+        localRevision,
         method,
         args,
       })
       if (!result.ok) throw Object.assign(Error(result.error.message), { stale: true })
       return result.value
     },
-    [connection, row],
+    [connection, id, localRevision],
   )
   const call = React.useCallback((method, args) => request('call', method, args), [request])
   React.useEffect(() => {
@@ -101,7 +111,7 @@ function ModulePage({ connection, row, visible }) {
       ) : loaded ? (
         <Boundary>
           {visible && <style>{loaded.css}</style>}
-          <loaded.Panel call={call} visible={visible} />
+          <loaded.Panel call={call} visible={visible} subscribe={subscribe} />
         </Boundary>
       ) : (
         <p role="status">正在打开…</p>
@@ -110,7 +120,7 @@ function ModulePage({ connection, row, visible }) {
   )
 }
 
-export function Workspace({ connection, market, active, items, switchTo, back, sync }) {
+export function Workspace({ connection, feed, market, active, items, switchTo, back, sync }) {
   const [opened, keep] = React.useState([])
   const [problem, warn] = React.useState('')
   const nav = React.useRef()
@@ -130,12 +140,16 @@ export function Workspace({ connection, market, active, items, switchTo, back, s
     const selected = nav.current?.querySelector('[aria-pressed=true]')
     selected?.focus({ preventScroll: true })
     selected?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    let ended = false,
-      timer
+  }, [active])
+  const mounted = !!active || (market && opened.length > 0)
+  React.useEffect(() => {
+    if (!mounted) return
+    let latest = 0
     async function refresh() {
+      const request = ++latest
       try {
         const result = await connection.rpc.call('/polaris-plugin-hub', 'library', {})
-        if (ended) return
+        if (request !== latest) return
         if (!result.ok || !result.value.writable) {
           sync([])
           return
@@ -143,16 +157,16 @@ export function Workspace({ connection, market, active, items, switchTo, back, s
         sync(result.value.items)
         warn('')
       } catch {
-        if (!ended) warn('连接暂时中断，输入仍保留在本页。')
+        if (request === latest) warn('连接暂时中断，输入仍保留在本页。')
       }
-      if (!ended) timer = setTimeout(refresh, 5000)
     }
+    const off = feed.on('library', refresh)
     refresh()
     return () => {
-      ended = true
-      clearTimeout(timer)
+      latest++
+      off()
     }
-  }, [active, connection, sync, opened.length > 0])
+  }, [mounted, connection, sync, feed])
   function move(event) {
     const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
     if (!keys.includes(event.key)) return
@@ -201,6 +215,7 @@ export function Workspace({ connection, market, active, items, switchTo, back, s
           row={row}
           visible={row.id === active}
           connection={connection}
+          feed={feed}
         />
       ))}
     </div>

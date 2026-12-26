@@ -1,13 +1,13 @@
 # 在 DSH 子插件中心创建子模块
 
-适用于 `@nakiripolaris/dsh-plugin-hub` v0.5.0 仓库。所有命令从含 `package.json` 和 `plugins/` 的根目录执行。用户说「子插件」「子模块」时，默认目标是框架内部模块。只给框架本身配置 DSH 组合包、Cordis 和宿主入口。
+适用于 `@nakiripolaris/dsh-plugin-hub` v0.6.0 仓库。所有命令从含 `package.json` 和 `plugins/` 的根目录执行。用户说「子插件」「子模块」时，默认目标是框架内部模块。只给框架本身配置 DSH 组合包、Cordis 和宿主入口。
 
 ## 操作顺序
 
 1. 阅读 [接入规范](docs/modules.md) 和 [源清单 Schema](schemas/module.schema.json)。查看 `plugins/` 是否已有同用途或同 ID 的模块。修改已有模块时保留 ID、数据和调用名，给已分发过的变更提高版本号。
 2. 选择最少需要的能力。仅交互用 `ui`，常驻逻辑或持久数据用 `service`，会话操作用 `tools`，指令用 `skills`。一个业务模块用一份清单。新格式写 `capabilities` 并省略 `type`。
 3. 新检出时运行 `npm ci`。用 `npm run module:new -- <id> --title "模块名" --with ui,service,tools,skills` 创建，按需求删去不需要的能力。替换示例描述、逻辑、技能正文及示例名称。若目录已存在，检查后编辑原文件。新模块一般只需改 `plugins/<id>/` 和相关测试。
-4. 页面默认导出 `create(React, primitives)`，返回接收 `{ call, visible }` 的组件。共享业务逻辑放在 `activate(store)` 返回的处理函数内。UI 调 `call(method, args)`，工具声明同名 `method`。独立工具使用 `entry`，由 `activate()` 返回的处理函数接收 `run` 方法。不要自行连接管理 RPC、注册原生插件或写入用户的 DSH 配置。
+4. 页面默认导出 `create(React, primitives)`，返回接收 `{ call, visible, subscribe }` 的组件。共享业务逻辑放在 `activate(store)` 返回的处理函数内。UI 调 `call(method, args)`，工具声明同名 `method`。共享数据页面在可见时先用 `subscribe(refresh)` 订阅，再读一次快照，隐藏和卸载时退订。成功的 `store.write` 自动通知，只在内存变化时用 `store.invalidate()`，不要在读取中发通知。独立工具使用 `entry`，由 `activate()` 返回的处理函数接收 `run` 方法。不要自行连接管理 RPC、注册原生插件或写入用户的 DSH 配置。
 5. 执行 `node scripts/market.mjs --check --json`。检查退出码为 0、`ok` 为 true、`modules` 包含目标 ID。使用返回的真实工具名和技能名核对正文。缺少项时先排查路径、字段和导出。对业务方法补正常、错误和状态恢复用例。
 6. 需要交付本地市场时运行 `npm run market`，检查生成差异。随后运行 `npm test`。在可信代码和可用的 DSH 环境下用 `npm run demo` 验证安装、调用、切换、停用、更新与卸载。只需预检或只读审阅时跳过写市场操作，注意 demo 本身也会写市场。
 7. 交付时列出模块 ID 和版本、能力及调用名、入口、数据与外部访问范围、变更文件、已验和未验项目。区分静态检查、模拟宿主、真实 Web、Desktop 和真实模型调用。未经用户授权不要修改日常 Desktop、向外部模型发送数据或发布。

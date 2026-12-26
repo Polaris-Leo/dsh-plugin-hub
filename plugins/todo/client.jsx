@@ -29,7 +29,7 @@ export default function create(React, { Button, Input }) {
       </svg>
     )
   }
-  return function Todo({ call, visible }) {
+  return function Todo({ call, visible, subscribe }) {
     const [tasks, set] = useState(null),
       [title, write] = useState(''),
       [due, schedule] = useState('')
@@ -38,16 +38,19 @@ export default function create(React, { Button, Input }) {
       [busy, lock] = useState(false)
     const [filter, select] = useState(0),
       [day, calendar] = useState(''),
-      [error, fail] = useState('')
+      [error, fail] = useState(''),
+      [readError, failRead] = useState('')
     const seq = useRef(0),
       form = useRef()
     async function refresh() {
       const id = ++seq.current
       try {
         const data = await call('list')
-        if (id === seq.current) set(data.tasks)
+        if (id !== seq.current) return
+        set(data.tasks)
+        failRead('')
       } catch {
-        if (id === seq.current) fail('读取失败，请检查后台服务后重试。')
+        if (id === seq.current) failRead('读取失败，请检查后台服务后重试。')
       }
     }
     useEffect(() => {
@@ -56,13 +59,18 @@ export default function create(React, { Button, Input }) {
         return
       }
       if (busy) return
+      // Subscribe before the snapshot so a concurrent tool write cannot be missed.
+      let active = true
+      const unsubscribe = subscribe?.(() => {
+        if (active) refresh()
+      })
       refresh()
-      const timer = setInterval(refresh, 2500)
       return () => {
-        clearInterval(timer)
+        active = false
         seq.current++
+        unsubscribe?.()
       }
-    }, [visible, busy, call])
+    }, [visible, busy, call, subscribe])
     function reset() {
       edit('')
       schedule('')
@@ -153,11 +161,12 @@ export default function create(React, { Button, Input }) {
             {editing ? '保存' : '添加'}
           </Button>
         </form>
-        {error && (
+        {(error || readError) && (
           <div role="alert">
-            {error}
+            {error || readError}
             <Button
               size="sm"
+              disabled={busy}
               onClick={() => {
                 fail('')
                 refresh()
@@ -195,6 +204,11 @@ export default function create(React, { Button, Input }) {
             />
           </label>
           {day && <button onClick={() => calendar('')}>清除日期</button>}
+          {!subscribe && (
+            <button disabled={busy} onClick={refresh}>
+              刷新清单
+            </button>
+          )}
         </div>
         {!rows.length ? (
           <div className="td-empty">

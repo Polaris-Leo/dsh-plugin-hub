@@ -5,7 +5,18 @@ import { randomUUID } from 'node:crypto'
 const { code, storage: path } = workerData
 const mod = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
 let started = false
+// A notification never carries user input. The host supplies identity and revision.
+let queued = false
+function invalidate() {
+  if (!path || queued) return
+  queued = true
+  queueMicrotask(() => {
+    queued = false
+    parentPort.postMessage({ invalidate: true })
+  })
+}
 const context = {
+  invalidate,
   read() {
     try {
       return JSON.parse(readFileSync(path, 'utf8'))
@@ -20,6 +31,7 @@ const context = {
     try {
       writeFileSync(temp, JSON.stringify(value), { mode: 0o600, flag: 'wx' })
       renameSync(temp, path)
+      invalidate()
     } finally {
       try {
         unlinkSync(temp)
