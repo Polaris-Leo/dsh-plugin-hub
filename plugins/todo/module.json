@@ -1,10 +1,10 @@
 {
   "id": "todo",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "title": "待办事项",
   "icon": "todo",
   "description": "安排截止时间、跟进进度，在对话中创建任务或整理周报。",
-  "notes": "页面与会话共用本地任务。到期后在子插件中心提醒，不发送系统通知。每日规划和周报可按需读取清单。",
+  "notes": "会话和页面修改待办后，支持订阅的框架会即时同步清单。按下一项截止时间安排中心内提醒。旧版框架可手动刷新清单。",
   "capabilities": {
     "ui": { "entry": "client.jsx", "css": "client.css" },
     "service": { "entry": "host.js" },

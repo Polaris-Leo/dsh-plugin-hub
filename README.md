@@ -4,16 +4,22 @@
 
 ## 安装
 
-1. 从 [GitHub Releases](https://github.com/Polaris-Leo/dsh-plugin-hub/releases/tag/v0.5.0) 下载框架安装包 `nakiripolaris-dsh-plugin-hub-0.5.0.tgz`，保留原文件，无需解压。开发包 `dsh-plugin-hub-0.5.0-devkit.zip` 供开发者和 Agent 使用。
+1. 从 [GitHub Releases](https://github.com/Polaris-Leo/dsh-plugin-hub/releases/tag/v0.6.0) 下载框架安装包 `nakiripolaris-dsh-plugin-hub-0.6.0.tgz`，保留原文件，无需解压。开发包 `dsh-plugin-hub-0.6.0-devkit.zip` 供开发者和 Agent 使用。
 2. 在 DSH 的插件安装页输入下载文件的完整本地路径，确认包名为 `@nakiripolaris/dsh-plugin-hub`，安装并启用。使用命令行管理 Web 配置时，也可以在下载目录执行以下命令。
 
    ```sh
-   dsh plugin --profile web add ./nakiripolaris-dsh-plugin-hub-0.5.0.tgz
+   dsh plugin --profile web add ./nakiripolaris-dsh-plugin-hub-0.6.0.tgz
    ```
 
 3. 打开「插件 → 子插件中心 → 子插件市场」，按需安装子插件。首次安装不预装任何模块，默认从 [Polaris-Leo/dsh-plugin-hub 的市场目录](https://github.com/Polaris-Leo/dsh-plugin-hub/tree/main/market) 读取。已保存的仓库选择优先，开发环境还可以通过 `DSH_HUB_DIR` 指定本地仓库。
 
 框架声明支持 DSH `>=0.3.0-rc.1 <0.4.0-0` 和 Node.js `^22.19.0 || >=24`。访问在线市场需要能连接 `raw.githubusercontent.com`。已安装的模块可以离线打开。
+
+## 从旧版升级
+
+先用上方安装包将子插件中心升级到 **v0.6.0**，然后打开「子插件市场 → 检查更新」，将「待办事项」更新至 **1.1.0**。在同一 DSH 配置中直接升级即可保留已有任务、启用和置顶状态。升级会重载页面，请先保存未提交的输入。
+
+两个版本搭配使用时，界面和对话工具写入后，连接到同一 DSH 宿主的待办页会自动更新。重连后会重新读取清单，草稿和筛选条件得以保留。如果只更新待办、仍在用 v0.5.0 框架，请用「刷新清单」查看对话中的变化。
 
 ## 选择子插件
 
@@ -38,4 +44,4 @@
 
 ## 开发子模块
 
-在源码仓库中从 [开发指南](DEVELOPMENT.md) 开始。自动化工具请先读 [AGENTS.md](AGENTS.md)，按 [子模块接入规范](docs/modules.md) 和 [清单 Schema](schemas/module.schema.json) 生成代码。执行 `npm run module:check` 可在写入市场前核对入口与会话调用名。
+在源码仓库中从 [开发指南](DEVELOPMENT.md) 开始。自动化工具请先读 [AGENTS.md](AGENTS.md)，按 [子模块接入规范](docs/modules.md) 和 [清单 Schema](schemas/module.schema.json) 生成代码。新模块可参考[订阅示例](docs/modules.md#订阅服务变化)和[计数器模板](scripts/templates/panel.jsx)。执行 `npm run module:check` 可在写入市场前核对入口与会话调用名。

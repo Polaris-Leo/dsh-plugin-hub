@@ -63,9 +63,15 @@ export class Service {
       workerData: { code, storage },
       execArgv: [],
     })
-    this.worker.on('message', ({ id, ok, value, reminder }) => {
-      if (reminder !== undefined) this.reminder = reminder
-      else this.pending.get(id)?.(ok, value)
+    this.worker.on('message', ({ id, ok, value, reminder, invalidate }) => {
+      if (this.stopping) return
+      if (invalidate === true) this.notify?.('data')
+      else if (reminder !== undefined) {
+        if (this.reminder !== reminder) {
+          this.reminder = reminder
+          this.notify?.('reminders')
+        }
+      } else this.pending.get(id)?.(ok, value)
     })
     this.worker.on('error', () => this.stop())
     this.worker.on('exit', () => this.stop())
@@ -89,6 +95,8 @@ export class Service {
   stop() {
     if (!this.stopping) {
       this.stopping = this.worker.terminate()
+      this.notify?.('library')
+      this.notify = undefined
       for (const finish of this.pending.values()) finish(false)
     }
     return this.stopping

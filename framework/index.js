@@ -15,6 +15,7 @@ import {
   validId,
   validate,
 } from './catalog.js'
+import { Changes } from './events.js'
 import { Contributions } from './contributions.js'
 import { contributions } from './capabilities.js'
 import { isAgent, hasPanel } from './view.js'
@@ -34,6 +35,7 @@ async function atomic(path, bytes) {
 }
 const revision = (record) => digest(JSON.stringify([record.item.id, record.item.sha256, record.enabled]))
 export class Hub {
+  events = new Changes()
   running = new Map()
   closed = false
   constructor(dir, local, defaultRepo) {
@@ -125,6 +127,12 @@ export class Hub {
     if (storage) await mkdir(join(this.dir, 'data'), { recursive: true, mode: 0o700 })
     const service = new Service(record.data.host, record.item.sha256, storage)
     await service.ready
+    const id = record.item.id
+    const localRevision = revision(record)
+    service.notify = (type) => {
+      if (this.running.get(id) !== service || this.closed) return
+      this.events.publish(type === 'data' ? { type, id, localRevision } : { type })
+    }
     return service
   }
   async swap(id, service) {
@@ -153,6 +161,7 @@ export class Hub {
   }
   async dispose() {
     this.closed = true
+    this.events.close()
     this.extensions?.dispose()
     await Promise.all([...this.running.keys()].map((id) => this.swap(id)))
   }
@@ -245,6 +254,11 @@ export class Hub {
     return service.request(input.method, input.args)
   }
   async change(action, input, signal = idle) {
+    const result = await this.mutate(action, input, signal)
+    this.events.publish({ type: 'library' })
+    return result
+  }
+  async mutate(action, input, signal) {
     await mkdir(this.modules, { recursive: true, mode: 0o700 })
     const path = join(this.dir, 'change.lock')
     const lock = await open(path, 'wx', 0o600).catch((e) => {
@@ -378,6 +392,10 @@ export function endpoint(hub, writable) {
   return async (action, input, signal, peer) => {
     try {
       check(peer?.principal?.kind === 'owner', '仅 DSH 所有者可以管理子插件。')
+      if (action === 'watch') {
+        const lifetime = peer.signal && signal ? AbortSignal.any([signal, peer.signal]) : signal ?? peer.signal
+        return { ok: true, value: await hub.events.watch(input?.cursor, lifetime) }
+      }
       if (action === 'reminders')
         return {
           ok: true,

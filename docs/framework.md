@@ -1,4 +1,4 @@
-# 子插件中心框架维护规范 · v0.5.0
+# 子插件中心框架维护规范 · v0.6.0
 
 DSH 只安装 `@nakiripolaris/dsh-plugin-hub` 一个组合包。框架初装为空，每个子模块以一个 ID、一个版本、一份归档和一条本地记录为单位安装与管理。添加模块请按[子模块接入规范](modules.md)操作。只有修改宿主对接、市场格式或运行时行为时，才需要改动下列框架代码。
 
@@ -38,13 +38,14 @@ DSH 只安装 `@nakiripolaris/dsh-plugin-hub` 一个组合包。框架初装为�
 
 ## 中心内部 RPC
 
-中心通过 `connection.rpc.call('/polaris-plugin-hub', action, input)` 调用 [endpoint](../framework/index.js)。子模块页面由框架注入 `call(method, args)`，无需获取宿主连接或自行拼装管理请求。所有操作均要求 `peer.principal.kind === 'owner'`。下表前三项允许只读，其余还要求 `settings.writable === true`。
+中心通过 `connection.rpc.call('/polaris-plugin-hub', action, input)` 调用 [endpoint](../framework/index.js)。子模块页面由框架注入 `call(method, args)`，无需获取宿主连接或自行拼装管理请求。所有操作均要求 `peer.principal.kind === 'owner'`。下表前四项允许只读，其余还要求 `settings.writable === true`。
 
 | action | input | 成功时的 `value` 与条件 |
 | --- | --- | --- |
 | `library` | `{}` | `{ items, writable }`，仅本地，状态为 `current` 或 `broken`。 |
 | `list` | `{}` 或 `{ offline: true }` | `{ source, local, items, warning, canEdit, writable }`，合并市场与本地，离线时跳过目录下载。 |
 | `reminders` | `{}` | `[{ id, message }]`，仅运行中服务的非空提醒。 |
+| `watch` | `{ cursor? }` | 返回 `{ cursor, changes }`。首次或失效时 `changes` 为 `null`，客户端应补读快照。 |
 | `connect` | `{ source, repo }` | 校验目录后保存新仓库。传回原 `source`，`repo` 用 `owner/repo` 或仓库主页。仅无本地开发源且无安装记录时允许。 |
 | `install`、`update` | `{ id, revision }` | 重新读取市场，分别要求状态为 `new`、`update`。返回结果提示。 |
 | `enable`、`disable`、`pin`、`unpin` | `{ id, localRevision }` | 要求相应状态确有变化。启停返回提示，置顶操作返回空串。 |
@@ -56,6 +57,16 @@ DSH 只安装 `@nakiripolaris/dsh-plugin-hub` 一个组合包。框架初装为�
 成功响应为 `{ ok: true, value }`。业务失败为 `{ ok: false, error: { code: 'plugin-hub/rejected', message, details: {} } }`，只向页面显示可公开的提示。连接中断时先刷新核对结果，避免重复执行有副作用的操作。
 
 **两种修订值均从响应原样回传**。`revision` 来自 `list`，覆盖来源、目录项和本地状态。`localRevision` 取决于 ID、归档摘要和启用状态，置顶不会改变它。它不记录操作次数，停用后再启用同一内容可能恢复原值。过期时重新读取并确认操作。展示已安装能力时优先用 `installedType`、`installedCapabilities` 和 `installed`，以免提前展示新版本能力。
+
+## 变更通知
+
+每个中心面板通过 [Feed](../framework/live.js) 共享一个等待变更的 RPC。客户端用上一次响应的游标续订。服务端 [Changes](../framework/events.js) 在游标仍为最新时挂起，收到变化后立即返回。空闲时没有定时数据查询。服务端最多保留 128 条通知和 128 个待命请求。超出历史范围、宿主重启或重连均以新快照恢复。取消请求、所有者连接结束或宿主退出会清理等待者。传输失败后客户端退避重试，重连后补读，避免重放写入。
+
+- `data` 只携带模块 ID 和本地修订。Worker 原子写入成功或主动调用 `store.invalidate()` 后通知。框架从当前实例绑定身份，忽略旧 Worker。只有对应修订的可见页面收到回调。
+- `reminders` 在提醒变化时通知中心。待办服务按下个截止时间设置单次定时器。
+- `library` 由安装管理操作成功或当前 Worker 异常退出触发。中心复核本地列表与提醒。浏览 GitHub 时仍由用户发起检查更新。
+
+事件只在同一 DSH 宿主的窗口间传播，不监听其他进程直接修改文件。用 [订阅测试](../test/live.test.js) 覆盖身份、隔离、注销、重连和历史溢出，在两个窗口验证同一任务在 UI 和工具写入后自动同步，并检查空闲时的请求数量。
 
 ## 生命周期与失败恢复
 
@@ -74,7 +85,7 @@ DSH 只安装 `@nakiripolaris/dsh-plugin-hub` 一个组合包。框架初装为�
 
 ### 运行时边界
 
-- **页面**首次打开时加载客户端工厂，传入宿主 React 和 UI 组件。面板接收 `call`、`visible`。仅有后台也会提供调用 `run` 的默认面板。纯工具和技能通过会话使用。页面按 ID 和本地修订保留，隐藏时卸下样式，切换版本、停用、卸载或关闭中心时释放。已打开页面约每 5 秒复核一次本地列表。
+- **页面**首次打开时加载客户端工厂，传入宿主 React 和 UI 组件。面板接收 `call`、`visible`、`subscribe`。仅有后台也会提供调用 `run` 的默认面板。纯工具和技能通过会话使用。页面按 ID 和本地修订保留，隐藏时卸下样式，切换版本、停用、卸载或关闭中心时释放。隐藏页面暂停接收数据变化，重新显示时由子模块读取快照。
 - **后台服务**启用时各有一个常驻 Worker。仅组合服务获得 `activate(store)`，其他 Worker 调用 `activate()`。启动和每次请求各限 10 秒，任一超时会终止该 Worker 并拒绝其全部挂起请求。异步请求可交错，服务自行串行化写入。`store.write` 约定仅在请求处理中调用，当前实现只检查是否收到过首个请求。
 - **独立工具**每次调用新建 Worker，执行 `run`，结束或取消时终止。声明 `method` 的工具与 UI 共享服务，取消后丢弃结果，已发出的操作仍可能完成。两种工具都按声明检查必填参数和类型，拒绝额外字段，向 DSH 输出文本。会话仍受宿主工具策略约束。
 - **技能提供者** `polaris-plugin-hub` 仅服务本地会话，按 ID、摘要和名称读取正文。变更后调用 `invalidate()` 并发送 `plugin-manager/changed`，客户端刷新已打开的菜单。外部同名来源由 DSH 决定优先级。已进入会话历史的内容不会随卸载删除。
