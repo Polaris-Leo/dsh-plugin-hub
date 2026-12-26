@@ -1,0 +1,233 @@
+.td-app {
+  max-width: 880px;
+  margin: 0 auto;
+  width: 100%;
+  color: var(--fg);
+  --mint: light-dark(#13795c, #65d5a9);
+}
+.td-app header,
+.td-app form,
+.td-filters,
+.td-app li,
+.td-app label,
+.td-filters > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.td-app header {
+  justify-content: space-between;
+  margin: 6px 0 20px;
+}
+.td-app h2 {
+  font-size: 21px;
+  font-weight: 630;
+  line-height: 1.6;
+}
+.td-app header span,
+.td-app label,
+.td-app time,
+.td-app details,
+.td-empty {
+  color: var(--sub);
+  font-size: 12px;
+}
+.td-progress {
+  width: 28%;
+  max-width: 160px;
+  height: 6px;
+  background: var(--tint);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.td-progress i {
+  display: block;
+  height: 100%;
+  background: var(--mint);
+  transition: width 0.2s;
+}
+.td-app form,
+.td-filters {
+  flex-wrap: wrap;
+}
+.td-app form {
+  padding: 14px;
+  background: var(--tint);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.td-title {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.td-app label {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.td-app input[type^='date'] {
+  min-width: 0;
+  font: inherit;
+  color: var(--fg);
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+}
+.td-filters {
+  margin: 22px 0 6px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.td-filters > div {
+  margin-right: auto;
+  gap: 2px;
+}
+.td-filters button,
+.td-app li button,
+.td-empty button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: none;
+  color: var(--sub);
+  font: inherit;
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 6px;
+  flex-shrink: 0;
+}
+.td-filters button {
+  padding: 5px 10px;
+}
+.td-app button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.td-filters button:hover,
+.td-app li button:hover {
+  background: var(--tint);
+  color: var(--fg);
+}
+.td-filters [aria-pressed='true'] {
+  color: var(--accent);
+  font-weight: 580;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.td-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  padding: 44px 4px;
+}
+.td-empty i {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--mint) 10%, transparent);
+  color: var(--mint);
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  margin-bottom: 7px;
+}
+.td-empty svg {
+  width: 26px;
+  height: 26px;
+}
+.td-empty strong {
+  color: var(--fg);
+  font-size: 15px;
+}
+.td-empty button {
+  color: var(--accent);
+}
+.td-app ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.td-app li {
+  min-height: 42px;
+  padding: 8px 2px;
+  gap: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.td-app li .td-mark {
+  border: 1.5px solid var(--sub);
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  padding: 0;
+  margin-right: 6px;
+}
+.td-app .td-done .td-mark {
+  background: var(--mint);
+  color: var(--dsw-alias-bg-base, Canvas);
+  border-color: var(--mint);
+}
+.td-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.td-body strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+.td-done strong {
+  text-decoration: line-through;
+  color: var(--sub);
+}
+.td-app .td-late,
+.td-app [role='alert'] {
+  color: var(--danger);
+}
+.td-app details {
+  margin: 20px 0;
+  line-height: 1.9;
+}
+.td-app summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.td-app details p {
+  padding-top: 6px;
+}
+@container (max-width:490px) {
+  .td-title {
+    flex-basis: 100%;
+  }
+  .td-app form {
+    padding: 10px;
+  }
+  .td-body {
+    display: grid;
+  }
+  .td-app li {
+    gap: 2px;
+  }
+  .td-app label {
+    max-width: 100%;
+  }
+}
+.td-title > span,
+.td-title input {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+}
+.td-app li button:focus-visible,
+.td-filters button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.td-app input[type^='date'] {
+  box-sizing: border-box;
+  max-width: 100%;
+}

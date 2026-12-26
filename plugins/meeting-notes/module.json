@@ -1,0 +1,9 @@
+{
+  "id": "meeting-notes",
+  "type": "skill",
+  "title": "会议纪要",
+  "version": "1.0.0",
+  "icon": "skill",
+  "description": "将会议记录整理成决策、行动项和待确认的问题。",
+  "notes": "安装后在会话的技能菜单中选择 hub-meeting-notes，附上会议记录即可。"
+}

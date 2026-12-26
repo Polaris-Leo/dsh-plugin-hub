@@ -1,0 +1,9 @@
+{
+  "id": "text-stats",
+  "title": "文本统计",
+  "icon": "type",
+  "notes": "实时显示字符、非空字符、行数和 UTF-8 字节数，支持撤销清空。",
+  "type": "ui",
+  "description": "粘贴一段文字，查看字符、非空字符和行数。",
+  "version": "2.0.0"
+}

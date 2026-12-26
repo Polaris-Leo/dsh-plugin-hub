@@ -1,0 +1,45 @@
+.hub-json {
+  display: grid;
+  gap: 12px;
+}
+.hub-json header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hub-json textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  line-height: 1.6;
+  resize: vertical;
+}
+.hub-json textarea:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+}
+.hub-json textarea {
+  font:
+    13px/1.6 ui-monospace,
+    monospace;
+  display: block;
+}
+.hub-json footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hub-json p {
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  margin: 0;
+}
+.hub-json p[role='alert'] {
+  color: var(--dsw-alias-state-warn-primary);
+}

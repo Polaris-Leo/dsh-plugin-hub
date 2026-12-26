@@ -1,0 +1,114 @@
+{
+  "schema": 2,
+  "items": [
+    {
+      "id": "focus-timer",
+      "title": "专注计时",
+      "description": "开始一段专注时间，离开市场后仍在后台倒计时。",
+      "version": "1.0.0",
+      "sha256": "f2a2b20e7b77e30c52a81d33367a6a12a5b9f02c09dcc8dc0c85e48f8eaaa8df",
+      "type": "service",
+      "icon": "timer",
+      "notes": "支持 5、15 和 25 分钟。暂停后可以继续，停用或重启 DSH 会重置计时。",
+      "bytes": 3031
+    },
+    {
+      "id": "json-format",
+      "title": "JSON 格式化",
+      "description": "在本地校验、缩进或压缩 JSON 文本。",
+      "version": "2.0.0",
+      "sha256": "fb7b270f64ab72780ff74f90f2924d11a71ed4586bd870e66e6b1ad78ee55024",
+      "type": "ui",
+      "icon": "braces",
+      "notes": "支持 2 或 4 空格缩进、压缩和撤销，格式错误时保留原文。",
+      "bytes": 2499
+    },
+    {
+      "id": "text-stats",
+      "title": "文本统计",
+      "description": "粘贴一段文字，查看字符、非空字符和行数。",
+      "version": "2.0.0",
+      "sha256": "6ac3b12294c5e96568247bc987ad4e9ac35d7dbe11b498669afb2f1bf78920db",
+      "type": "ui",
+      "icon": "type",
+      "notes": "实时显示字符、非空字符、行数和 UTF-8 字节数，支持撤销清空。",
+      "bytes": 2098
+    }
+  ],
+  "extensions": [
+    {
+      "id": "meeting-notes",
+      "title": "会议纪要",
+      "description": "将会议记录整理成决策、行动项和待确认的问题。",
+      "version": "1.0.0",
+      "sha256": "b9f6e461bc6480dad551c345074c167170a120cac0fd27367dc8e90aa0df0ddd",
+      "type": "skill",
+      "icon": "skill",
+      "notes": "安装后在会话的技能菜单中选择 hub-meeting-notes，附上会议记录即可。",
+      "bytes": 568
+    },
+    {
+      "id": "text-metrics",
+      "title": "文本计数工具",
+      "description": "统计给定文本的 Unicode 字符数、非空字符数、行数和 UTF-8 字节数。",
+      "version": "1.0.0",
+      "sha256": "f8f9cfc1708df9ad8b60887f586b9903aa7e5db21debe38d2c636ba2f8a4ec15",
+      "type": "tool",
+      "icon": "tool",
+      "notes": "在会话中让助手调用 hub_text_metrics，参数 text 为待统计的文本。",
+      "bytes": 405
+    }
+  ],
+  "bundles": [
+    {
+      "id": "todo",
+      "title": "待办事项",
+      "description": "安排截止时间、跟进进度，在对话中创建任务或整理周报。",
+      "version": "1.0.0",
+      "sha256": "76cad25b295ba8d61a7c641a4c95ec0bb7b1c4d84180f40c214d918cd386dedf",
+      "type": "bundle",
+      "capabilities": {
+        "ui": true,
+        "service": true,
+        "tools": [
+          {
+            "id": "create",
+            "description": "按用户要求新建一条本地待办。title 为标题；due 为本机当地时间 YYYY-MM-DDTHH:mm，没有截止时间时传空字符串。",
+            "parameters": {
+              "title": "string",
+              "due": "string"
+            },
+            "method": "create"
+          },
+          {
+            "id": "list",
+            "description": "读取当前配置的待办事项，包括标题、ID、截止时间、创建时间和完成时间。仅在用户要求查看或整理清单时使用。",
+            "parameters": {},
+            "method": "list"
+          },
+          {
+            "id": "complete",
+            "description": "仅按用户明确要求，将指定 id 的待办标为完成。先用 hub_todo_list 确认 id，重名时先询问。",
+            "parameters": {
+              "id": "string"
+            },
+            "method": "complete"
+          }
+        ],
+        "skills": [
+          {
+            "id": "daily-plan",
+            "description": "结合待办事项、截止时间和逾期情况制定今日计划。"
+          },
+          {
+            "id": "weekly",
+            "description": "根据本地任务清单整理本周完成情况、未完成事项和下周建议。"
+          }
+        ]
+      },
+      "icon": "todo",
+      "notes": "页面与会话共用本地任务。到期后在子插件中心提醒，不发送系统通知。每日规划和周报可按需读取清单。",
+      "bytes": 13484
+    }
+  ]
+}

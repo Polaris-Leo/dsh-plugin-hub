@@ -1,0 +1,58 @@
+{
+  "name": "@nakiripolaris/dsh-plugin-hub",
+  "version": "0.5.0",
+  "description": "子插件中心 · 使用和管理已安装的子插件，在市场中发现和更新模块",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Polaris-Leo/dsh-plugin-hub.git"
+  },
+  "homepage": "https://github.com/Polaris-Leo/dsh-plugin-hub#readme",
+  "bugs": {
+    "url": "https://github.com/Polaris-Leo/dsh-plugin-hub/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": "^22.19.0 || >=24",
+    "dsh": ">=0.3.0-rc.1 <0.4.0-0"
+  },
+  "hub": {
+    "repository": "Polaris-Leo/dsh-plugin-hub"
+  },
+  "main": "./framework/index.js",
+  "exports": {
+    ".": "./framework/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "framework/*.js",
+    "lib/client.js",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node scripts/framework.mjs",
+    "module:new": "node scripts/create-module.mjs",
+    "module:check": "node scripts/market.mjs --check",
+    "market": "node scripts/market.mjs",
+    "test": "node --test",
+    "prepack": "npm run build",
+    "demo": "npm run market && node scripts/demo.mjs"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0",
+    "esbuild": "0.28.2"
+  }
+}

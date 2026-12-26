@@ -1,0 +1,304 @@
+export default function create(React, { Button, Input }) {
+  const { useState, useEffect, useRef } = React
+  const modes = ['全部', '待完成', '已完成']
+  const dateLabel = (s) => s.slice(5, 10).replace('-', ' 月 ') + ' 日 ' + s.slice(11)
+  function Glyph({ kind }) {
+    return (
+      <svg
+        width="17"
+        height="17"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path
+          d={
+            {
+              edit: 'M4 16 16 4a3 3 0 0 1 4 4L8 20l-5 1zM14 6l4 4',
+              delete: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
+              check: 'm5 12 4 4L19 6',
+              add: 'M5 12h14M12 5v14',
+              list: 'M10 6h11M10 12h11M10 18h11M3 6l1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2',
+            }[kind]
+          }
+        />
+      </svg>
+    )
+  }
+  return function Todo({ call, visible }) {
+    const [tasks, set] = useState(null),
+      [title, write] = useState(''),
+      [due, schedule] = useState('')
+    const [editing, edit] = useState(''),
+      [confirm, ask] = useState(''),
+      [busy, lock] = useState(false)
+    const [filter, select] = useState(0),
+      [day, calendar] = useState(''),
+      [error, fail] = useState('')
+    const seq = useRef(0),
+      form = useRef()
+    async function refresh() {
+      const id = ++seq.current
+      try {
+        const data = await call('list')
+        if (id === seq.current) set(data.tasks)
+      } catch {
+        if (id === seq.current) fail('读取失败，请检查后台服务后重试。')
+      }
+    }
+    useEffect(() => {
+      if (!visible) {
+        ask('')
+        return
+      }
+      if (busy) return
+      refresh()
+      const timer = setInterval(refresh, 2500)
+      return () => {
+        clearInterval(timer)
+        seq.current++
+      }
+    }, [visible, busy, call])
+    function reset() {
+      edit('')
+      schedule('')
+      write('')
+      ask('')
+    }
+    async function change(method, args) {
+      if (busy) return
+      seq.current++
+      lock(true)
+      fail('')
+      try {
+        await call(method, args)
+        if (method === 'create' || method === 'edit') {
+          reset()
+          select(0)
+          calendar('')
+        }
+        if (method === 'delete') {
+          ask('')
+          if (editing === args.id) reset()
+        }
+      } catch {
+        fail('未能保存。请检查标题、时间和本地存储，或刷新清单后重试。')
+      } finally {
+        lock(false)
+      }
+    }
+    const total = tasks?.length || 0,
+      done = tasks?.filter((t) => t.completedAt).length || 0
+    const rows = (tasks || [])
+      .filter((t) => (!filter || !!t.completedAt === (filter === 2)) && (!day || t.due.startsWith(day)))
+      .sort(
+        (a, b) =>
+          Number(!!a.completedAt) - Number(!!b.completedAt) || (a.due || 'z').localeCompare(b.due || 'z'),
+      )
+    return (
+      <section className="td-app" aria-label="任务清单">
+        <header>
+          <div>
+            <h2>待办事项</h2>
+            <span>
+              待完成 {total - done} · 已完成 {done}
+            </span>
+          </div>
+          <div className="td-progress" aria-label={'已完成 ' + done + ' 项，共 ' + total + ' 项'}>
+            <i style={{ width: (total ? (done / total) * 100 : 0) + '%' }} />
+          </div>
+        </header>
+        <form
+          ref={form}
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (title.trim()) change(editing ? 'edit' : 'create', { id: editing, title, due })
+          }}
+        >
+          <div className="td-title">
+            <Input
+              aria-label="任务标题"
+              placeholder={editing ? '修改任务标题' : '添加一项待办…'}
+              maxLength={160}
+              value={title}
+              disabled={busy}
+              onChange={(e) => write(e.target.value)}
+            />
+          </div>
+          <label>
+            截止
+            <input
+              aria-label="截止时间"
+              type="datetime-local"
+              disabled={busy}
+              value={due}
+              onChange={(e) => schedule(e.target.value)}
+            />
+          </label>
+          {editing && (
+            <Button type="button" disabled={busy} onClick={reset}>
+              取消
+            </Button>
+          )}
+          <Button
+            type="submit"
+            variant="primary"
+            icon={<Glyph kind={editing ? 'check' : 'add'} />}
+            disabled={busy || !title.trim()}
+          >
+            {editing ? '保存' : '添加'}
+          </Button>
+        </form>
+        {error && (
+          <div role="alert">
+            {error}
+            <Button
+              size="sm"
+              onClick={() => {
+                fail('')
+                refresh()
+              }}
+            >
+              刷新
+            </Button>
+          </div>
+        )}
+        <div className="td-filters">
+          <div role="group" aria-label="按状态筛选">
+            {modes.map((m, i) => (
+              <button
+                key={m}
+                aria-pressed={filter === i}
+                onClick={() => {
+                  select(i)
+                  ask('')
+                }}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+          <label>
+            按日期
+            <input
+              type="date"
+              aria-label="按截止日期筛选"
+              value={day}
+              onChange={(e) => {
+                calendar(e.target.value)
+                ask('')
+              }}
+            />
+          </label>
+          {day && <button onClick={() => calendar('')}>清除日期</button>}
+        </div>
+        {!rows.length ? (
+          <div className="td-empty">
+            <i>
+              <Glyph kind="list" />
+            </i>
+            <strong>{!tasks ? '正在载入…' : !total ? '还没有待办事项' : '没有符合条件的任务'}</strong>
+            {total ? (
+              <button
+                onClick={() => {
+                  calendar('')
+                  select(0)
+                }}
+              >
+                显示全部
+              </button>
+            ) : (
+              <span>在上方添加任务，或在对话中请助手帮你创建。</span>
+            )}
+          </div>
+        ) : (
+          <ul>
+            {rows.map((t) => {
+              const overdue = t.due && !t.completedAt && new Date(t.due) <= new Date()
+              return (
+                <li key={t.id} className={t.completedAt ? 'td-done' : ''}>
+                  <button
+                    className="td-mark"
+                    role="checkbox"
+                    aria-checked={!!t.completedAt}
+                    aria-label={t.title}
+                    disabled={busy}
+                    onClick={() => {
+                      ask('')
+                      change(t.completedAt ? 'reopen' : 'complete', { id: t.id })
+                    }}
+                  >
+                    {!!t.completedAt && <Glyph kind="check" />}
+                  </button>
+                  <div className="td-body">
+                    <strong>{t.title}</strong>
+                    {t.due && (
+                      <time dateTime={t.due} className={overdue ? 'td-late' : ''}>
+                        {overdue ? '已到期 · ' : ''}
+                        {t.due.slice(0, 4) === String(new Date().getFullYear())
+                          ? dateLabel(t.due)
+                          : t.due.replace('T', ' ')}
+                      </time>
+                    )}
+                  </div>
+                  {confirm === t.id ? (
+                    <>
+                      <button onClick={() => ask('')}>取消</button>
+                      <button
+                        className="td-late"
+                        disabled={busy}
+                        onClick={() => change('delete', { id: t.id })}
+                      >
+                        确认删除
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        aria-label={'编辑 ' + t.title}
+                        title="编辑"
+                        disabled={busy || !!editing || !!title || !!due}
+                        onClick={() => {
+                          ask('')
+                          edit(t.id)
+                          write(t.title)
+                          schedule(t.due)
+                          form.current.querySelector('input').focus()
+                        }}
+                      >
+                        <Glyph kind="edit" />
+                      </button>
+                      <button
+                        aria-label={'删除 ' + t.title}
+                        title="删除"
+                        disabled={busy}
+                        onClick={() => ask(t.id)}
+                      >
+                        <Glyph kind="delete" />
+                      </button>
+                    </>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        <details>
+          <summary>在 DSH 对话中使用</summary>
+          <p>
+            试着说「请用 hub_todo_create 添加一项待办，整理读书笔记，无截止时间」。也可以用 hub_todo_list
+            查询，或用 hub_todo_complete 完成任务。
+          </p>
+          <p>
+            输入 /hub-todo-daily-plan 规划今天，或输入 /hub-todo-weekly
+            整理周报。会话调用时，任务内容会提供给当前模型。
+          </p>
+        </details>
+      </section>
+    )
+  }
+}

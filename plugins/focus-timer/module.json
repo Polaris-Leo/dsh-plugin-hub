@@ -1,0 +1,9 @@
+{
+  "id": "focus-timer",
+  "type": "service",
+  "title": "专注计时",
+  "description": "开始一段专注时间，离开市场后仍在后台倒计时。",
+  "icon": "timer",
+  "version": "1.0.0",
+  "notes": "支持 5、15 和 25 分钟。暂停后可以继续，停用或重启 DSH 会重置计时。"
+}

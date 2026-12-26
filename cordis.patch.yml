@@ -1,0 +1,3 @@
+- insert:
+    - id: polaris-plugin-hub
+      name: '@nakiripolaris/dsh-plugin-hub'

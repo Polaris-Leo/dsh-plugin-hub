@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DSH 子插件中心 v0.5 模块源码清单",
+  "description": "用于 plugins/<id>/module.json。新模块用 capabilities，旧格式用 type，二选一。构建时还会检查目录名、入口文件、名称唯一性及长度限制。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "title", "description"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "minLength": 1,
+      "description": "可选的编辑器提示路径。",
+      "examples": ["../../schemas/module.schema.json"]
+    },
+    "id": {
+      "type": "string",
+      "maxLength": 48,
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "必须与模块目录同名。仅旧版 ui 和 service 允许连续或结尾的连字符。"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,8})(\\.(0|[1-9][0-9]{0,8})){2}$",
+      "description": "三段十进制整数，每段最多 9 位，无前导零。更新归档时递增。",
+      "examples": ["1.0.0"]
+    },
+    "title": {
+      "$ref": "#/$defs/shortText",
+      "type": "string",
+      "maxLength": 64,
+      "description": "子插件中心显示的名称。"
+    },
+    "description": { "$ref": "#/$defs/shortText" },
+    "icon": {
+      "enum": ["todo", "braces", "type", "layers", "branch", "box", "folder", "timer", "tool", "skill"],
+      "description": "框架内置图标。"
+    },
+    "notes": {
+      "type": "string",
+      "maxLength": 800,
+      "description": "使用说明或更新记录，允许换行。"
+    },
+    "capabilities": { "$ref": "#/$defs/capabilities" },
+    "type": {
+      "enum": ["ui", "service", "tool", "skill"],
+      "description": "兼容旧格式，使用约定文件名。组合模块由构建器生成 type，不在源码中填写 bundle。"
+    },
+    "parameters": { "$ref": "#/$defs/parameters" }
+  },
+  "oneOf": [
+    { "required": ["capabilities"], "properties": { "capabilities": true } },
+    { "required": ["type"], "properties": { "type": true } }
+  ],
+  "allOf": [
+    {
+      "if": { "required": ["type"], "properties": { "type": { "enum": ["ui", "service"] } } },
+      "else": { "properties": { "id": { "$ref": "#/$defs/identifier" } } }
+    },
+    {
+      "if": { "required": ["type"], "properties": { "type": { "const": "tool" } } },
+      "then": { "required": ["parameters"], "properties": { "parameters": true } },
+      "else": { "properties": { "parameters": false } }
+    }
+  ],
+  "$defs": {
+    "shortText": {
+      "type": "string",
+      "maxLength": 240,
+      "pattern": "\\S",
+      "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" },
+      "description": "须有非空白文字，禁止控制字符与格式字符。构建时按 UTF-16 代码单元检查文本长度。"
+    },
+    "identifier": {
+      "type": "string",
+      "maxLength": 58,
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "description": "以小写字母开头，用单个连字符分隔小写字母和数字。工具或技能 id 在同类中唯一，与模块 id 长度之和最多 59。"
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*(/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)*$",
+      "description": "相对模块目录的文件路径。用 / 分隔，每段须以英文字母、数字、下划线或连字符开头。",
+      "examples": ["host.js", "skills/daily-plan/SKILL.md"]
+    },
+    "parameters": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]{0,47}$",
+        "not": { "enum": ["constructor", "prototype"] }
+      },
+      "additionalProperties": { "enum": ["string", "number", "boolean"] },
+      "description": "工具参数名到类型的映射。所有参数必填，无参工具填写空对象。",
+      "examples": [{ "text": "string", "limit": "number", "reverse": "boolean" }, {}]
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "description", "parameters"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "description": { "$ref": "#/$defs/shortText" },
+        "parameters": { "$ref": "#/$defs/parameters" },
+        "method": {
+          "type": "string",
+          "pattern": "^[a-z][a-zA-Z0-9_-]{0,47}$",
+          "description": "转发至同模块的 service，复用其后台实例。与 entry 二选一。"
+        },
+        "entry": {
+          "$ref": "#/$defs/path",
+          "description": "独立工具入口，导出 activate。每次调用在独立 Worker 中执行 run。"
+        }
+      },
+      "oneOf": [
+        { "required": ["method"], "properties": { "method": true } },
+        { "required": ["entry"], "properties": { "entry": true } }
+      ]
+    },
+    "skill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "description", "entry"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "description": { "$ref": "#/$defs/shortText" },
+        "entry": { "$ref": "#/$defs/path", "description": "技能 Markdown 正文文件。" }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "description": "至少提供一个页面、服务、工具或技能。仅使用 method 的工具需要同时声明 service。",
+      "additionalProperties": false,
+      "properties": {
+        "ui": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["entry"],
+          "properties": {
+            "entry": { "$ref": "#/$defs/path", "description": "页面入口，默认导出组件工厂函数。" },
+            "css": { "$ref": "#/$defs/path", "description": "页面可见时挂载的样式文件。" }
+          }
+        },
+        "service": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["entry"],
+          "properties": {
+            "entry": { "$ref": "#/$defs/path", "description": "后台服务入口，导出 activate(store)。" }
+          }
+        },
+        "tools": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/tool" },
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "skills": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/skill" },
+          "maxItems": 32,
+          "uniqueItems": true
+        }
+      },
+      "anyOf": [
+        { "required": ["ui"], "properties": { "ui": true } },
+        { "required": ["service"], "properties": { "service": true } },
+        { "required": ["tools"], "properties": { "tools": { "type": "array", "minItems": 1 } } },
+        { "required": ["skills"], "properties": { "skills": { "type": "array", "minItems": 1 } } }
+      ],
+      "if": {
+        "required": ["tools"],
+        "properties": {
+          "tools": {
+            "type": "array",
+            "contains": { "type": "object", "required": ["method"], "properties": { "method": true } }
+          }
+        }
+      },
+      "then": { "required": ["service"], "properties": { "service": true } }
+    }
+  }
+}

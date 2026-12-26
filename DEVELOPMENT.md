@@ -1,0 +1,44 @@
+# DSH 子插件中心开发指南 · v0.5.0
+
+一套 DSH 框架管理多个子模块。框架只提供运行环境、已安装页和市场。模块单独构建，用户安装时才加载，升级一个模块通常无需重打框架包。
+
+| 目标 | 从这里开始 |
+| --- | --- |
+| 新建页面、服务、工具或技能 | [子模块开发与接入](docs/modules.md) · [待办事项完整示例](plugins/todo/module.json) |
+| 让代码生成工具创建模块 | [Agent 工作步骤](AGENTS.md) · [源清单 JSON Schema](schemas/module.schema.json) · [模板](scripts/templates/) |
+| 维护市场、宿主 RPC、注册与回滚 | [框架维护规范](docs/framework.md) |
+| 复核可执行约定 | [生成与预检测试](test/authoring.test.js) · [生命周期测试](test/bundle.test.js) |
+
+## 从空目录到第一个模块
+
+下列命令从本仓库根目录执行。使用 Node.js `^22.19.0 || >=24` 与 npm。新检出项目先运行 `npm ci`。只做源码检查和单元测试，无需先启动 DSH。
+
+```sh
+npm run module:new -- reading-count --title 阅读计数 --with ui,service,tools,skills
+npm run module:check
+npm test
+```
+
+这会在 `plugins/reading-count/` 生成一个计数示例。打开 `module.json`，把示例描述、页面、服务方法和技能正文换成业务内容。预检不会写入市场。只想阅读示例时直接查看 [模板目录](scripts/templates/)，无需创建。
+
+## 生成本地市场并试用
+
+```sh
+npm run market
+npm test
+npm run demo
+```
+
+`market` 更新工作区的目录和归档，连接本地市场的 Desktop 下次检查时也可见。测试覆盖框架及固定示例，新模块需补充自己的业务测试。`demo` 会再次生成市场，使用 pnpm、兼容的 DSH CLI 和临时 `DSH_HOME` 启动 Web。可通过 `DSH_BIN` 指定 CLI。按 Ctrl+C 正常退出后清理临时配置。上述命令不执行发布。
+
+1. 在「插件 → 子插件中心」打开「子插件市场」。安装「阅读计数」，返回「已安装」，打开后点击「加一」。首次应显示 1。
+2. 在允许使用对应工具的测试会话中请助手调用 `hub_reading_count_read`，核对执行记录中的数值。输入 `/hub-reading-count-summary`，选择技能并要求报告当前计数。
+3. 停用后检查页面、工具和技能是否同时撤下。重新启用应保留计数。卸载默认保留数据，选中清除数据后重装应回到 0。用专门的测试数据验证清除路径。
+
+## 分清三种产物
+
+- **子模块源码**位于 `plugins/<id>/`。新设计统一用 `capabilities`。保留旧模块的现有格式，避免无意改变会话调用名。
+- **市场**位于 `market/`。由 `npm run market` 生成 `index.json` 和 `<id>-<version>.hub.json`。交接时一起提供模块源码、相关测试、市场索引与对应归档。不要手改摘要或归档。
+- **框架**由 `npm run build` 编译客户端，`npm pack` 构建完整 DSH 安装包。安装包不附带子模块。管理自己的测试源时，`DSH_HUB_DIR` 指向包含 `market/` 的仓库根目录，启动 DSH 前设置。私有 Desktop 体验包也可通过 `hub.localDir` 指定目录，保留其安装用的本机 tgz 和市场路径。
+
+开发仓库的脚本、文档和 Schema 仅供开发使用。运行时兼容、来源优先级、目录大小、数据路径、故障恢复和发布前回归详见[框架维护规范](docs/framework.md)。
