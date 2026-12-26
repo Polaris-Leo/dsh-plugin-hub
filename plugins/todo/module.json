@@ -1,0 +1,44 @@
+{
+  "id": "todo",
+  "version": "1.0.0",
+  "title": "待办事项",
+  "icon": "todo",
+  "description": "安排截止时间、跟进进度，在对话中创建任务或整理周报。",
+  "notes": "页面与会话共用本地任务。到期后在子插件中心提醒，不发送系统通知。每日规划和周报可按需读取清单。",
+  "capabilities": {
+    "ui": { "entry": "client.jsx", "css": "client.css" },
+    "service": { "entry": "host.js" },
+    "tools": [
+      {
+        "id": "create",
+        "description": "按用户要求新建一条本地待办。title 为标题；due 为本机当地时间 YYYY-MM-DDTHH:mm，没有截止时间时传空字符串。",
+        "parameters": { "title": "string", "due": "string" },
+        "method": "create"
+      },
+      {
+        "id": "list",
+        "description": "读取当前配置的待办事项，包括标题、ID、截止时间、创建时间和完成时间。仅在用户要求查看或整理清单时使用。",
+        "parameters": {},
+        "method": "list"
+      },
+      {
+        "id": "complete",
+        "description": "仅按用户明确要求，将指定 id 的待办标为完成。先用 hub_todo_list 确认 id，重名时先询问。",
+        "parameters": { "id": "string" },
+        "method": "complete"
+      }
+    ],
+    "skills": [
+      {
+        "id": "daily-plan",
+        "description": "结合待办事项、截止时间和逾期情况制定今日计划。",
+        "entry": "skills/daily-plan/SKILL.md"
+      },
+      {
+        "id": "weekly",
+        "description": "根据本地任务清单整理本周完成情况、未完成事项和下周建议。",
+        "entry": "skills/weekly/SKILL.md"
+      }
+    ]
+  }
+}

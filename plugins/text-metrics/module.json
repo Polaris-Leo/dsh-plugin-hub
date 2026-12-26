@@ -1,0 +1,10 @@
+{
+  "id": "text-metrics",
+  "type": "tool",
+  "title": "文本计数工具",
+  "version": "1.0.0",
+  "icon": "tool",
+  "description": "统计给定文本的 Unicode 字符数、非空字符数、行数和 UTF-8 字节数。",
+  "parameters": { "text": "string" },
+  "notes": "在会话中让助手调用 hub_text_metrics，参数 text 为待统计的文本。"
+}

@@ -1,0 +1,208 @@
+import * as React from 'react'
+import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
+import { switchable, retained } from './view.js'
+import { Artwork, Icon } from './icons.jsx'
+const { Button } = primitives
+export const kind = (type) =>
+  type === 'bundle'
+    ? '组合型'
+    : type === 'service'
+      ? '功能型'
+      : type === 'ui'
+        ? '界面型'
+        : type === 'tool'
+          ? '工具 · Tool'
+          : type === 'skill'
+            ? '技能 · Skill'
+            : '未知类型'
+class Boundary extends React.Component {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  render() {
+    return this.state.failed ? <p role="alert">子插件渲染失败，请返回市场检查版本。</p> : this.props.children
+  }
+}
+function Headless({ call }) {
+  const [result, set] = React.useState('')
+  const [busy, work] = React.useState(false)
+  return (
+    <div className="ph-detail">
+      <p>后台服务运行中，离开市场后仍然有效。</p>
+      <Button
+        disabled={busy}
+        onClick={async () => {
+          work(true)
+          try {
+            set(JSON.stringify(await call('run'), null, 2))
+          } catch (e) {
+            set(e.message)
+          } finally {
+            work(false)
+          }
+        }}
+      >
+        执行
+      </Button>
+      <pre role="status">{result}</pre>
+    </div>
+  )
+}
+async function load(client) {
+  if (!client) return Headless
+  const url = URL.createObjectURL(new Blob([client], { type: 'text/javascript' }))
+  try {
+    const mod = await import(url)
+    return mod.default(React, primitives)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+function ModulePage({ connection, row, visible }) {
+  const [loaded, set] = React.useState()
+  const [error, fail] = React.useState('')
+  const request = React.useCallback(
+    async (action, method, args) => {
+      const result = await connection.rpc.call('/polaris-plugin-hub', action, {
+        id: row.id,
+        localRevision: row.localRevision,
+        method,
+        args,
+      })
+      if (!result.ok) throw Object.assign(Error(result.error.message), { stale: true })
+      return result.value
+    },
+    [connection, row],
+  )
+  const call = React.useCallback((method, args) => request('call', method, args), [request])
+  React.useEffect(() => {
+    let active = true
+    request('open')
+      .then(async ({ item, client, css }) => {
+        if (!active) return
+        const Panel = await load(client)
+        if (active) {
+          set({ Panel, css, item })
+        }
+      })
+      .catch(() => {
+        if (active) fail('无法打开此模块，请返回市场刷新安装状态。')
+      })
+    return () => {
+      active = false
+    }
+  }, [request])
+
+  return (
+    <div className="ph-pane" hidden={!visible} aria-label={row.title} role="region">
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : loaded ? (
+        <Boundary>
+          {visible && <style>{loaded.css}</style>}
+          <loaded.Panel call={call} visible={visible} />
+        </Boundary>
+      ) : (
+        <p role="status">正在打开…</p>
+      )}
+    </div>
+  )
+}
+
+export function Workspace({ connection, market, active, items, switchTo, back, sync }) {
+  const [opened, keep] = React.useState([])
+  const [problem, warn] = React.useState('')
+  const nav = React.useRef()
+  const choices = switchable(items)
+  const pages = retained(opened, items)
+  const current = choices.find((r) => r.id === active)
+  if (current && !pages.some((r) => r.id === active)) pages.push(current)
+  React.useEffect(() => {
+    keep((prev) => {
+      const next = retained(prev, items)
+      if (current && !next.some((r) => r.id === active)) next.push(current)
+      return next
+    })
+  }, [active, items])
+  React.useEffect(() => {
+    if (!active && !opened.length) return
+    const selected = nav.current?.querySelector('[aria-pressed=true]')
+    selected?.focus({ preventScroll: true })
+    selected?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    let ended = false,
+      timer
+    async function refresh() {
+      try {
+        const result = await connection.rpc.call('/polaris-plugin-hub', 'library', {})
+        if (ended) return
+        if (!result.ok || !result.value.writable) {
+          sync([])
+          return
+        }
+        sync(result.value.items)
+        warn('')
+      } catch {
+        if (!ended) warn('连接暂时中断，输入仍保留在本页。')
+      }
+      if (!ended) timer = setTimeout(refresh, 5000)
+    }
+    refresh()
+    return () => {
+      ended = true
+      clearTimeout(timer)
+    }
+  }, [active, connection, sync, opened.length > 0])
+  function move(event) {
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+    if (!keys.includes(event.key)) return
+    const buttons = Array.from(nav.current.querySelectorAll('button'))
+    const index = buttons.indexOf(event.target)
+    if (index < 0) return
+    event.preventDefault()
+    const i =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? buttons.length - 1
+          : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length
+    buttons[i].focus()
+    buttons[i].click()
+  }
+  return (
+    <div hidden={!active} className="ph-workspace">
+      {active && (
+        <header className="ph-row ph-switch">
+          <Button size="sm" onClick={back}>
+            <Icon name="back" size={15} />
+            {market ? '返回市场' : '返回已安装'}
+          </Button>
+          <nav ref={nav} aria-label="切换子插件" onKeyDown={move}>
+            {choices.map((r) => (
+              <button
+                type="button"
+                key={r.id}
+                aria-pressed={r.id === active}
+                title={r.title + ' · v' + r.installed}
+                onClick={() => switchTo(r.id)}
+              >
+                <Artwork icon={r.icon} id={r.id} />
+                <span>{r.title}</span>
+              </button>
+            ))}
+          </nav>
+        </header>
+      )}
+      {active && problem && <p role="status">{problem}</p>}
+      {active && !current && <p role="alert">此子插件已停用或卸载，请切换其他子插件或返回列表。</p>}
+      {pages.map((row) => (
+        <ModulePage
+          key={row.id + row.localRevision}
+          row={row}
+          visible={row.id === active}
+          connection={connection}
+        />
+      ))}
+    </div>
+  )
+}

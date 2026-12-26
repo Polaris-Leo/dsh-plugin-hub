@@ -1,0 +1,177 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, mkdir, readFile, writeFile, rm, cp } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { Hub } from '../framework/index.js'
+import { archive, digest, validate } from '../framework/catalog.js'
+import { Contributions } from '../framework/contributions.js'
+import { switchable, libraryRows } from '../framework/view.js'
+import { decode } from '../framework/runtime.js'
+async function setup(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'hub5-'))
+  const market = join(dir, 'market')
+  await mkdir(market)
+  // Only install the fixtures exercised here. A new module may run code on activation.
+  const fixtures = new Set([
+    'focus-timer',
+    'json-format',
+    'text-stats',
+    'meeting-notes',
+    'text-metrics',
+    'todo',
+  ])
+  const source = new URL('../market/', import.meta.url)
+  const index = JSON.parse(await readFile(new URL('index.json', source)))
+  for (const key of ['items', 'extensions', 'bundles']) {
+    index[key] = index[key].filter(({ id }) => fixtures.has(id))
+  }
+  for (const item of validate(index)) {
+    const file = archive(item)
+    await cp(new URL(file, source), join(market, file))
+  }
+  await writeFile(join(market, 'index.json'), JSON.stringify(index))
+  const tools = new Map()
+  const env = { tools }
+  const context = {
+    tools: {
+      register(def) {
+        if (def.name === env.conflict || tools.has(def.name)) throw Error('Conflict')
+        tools.set(def.name, def)
+        return () => tools.delete(def.name)
+      },
+    },
+    skills: {
+      registerProvider(f) {
+        env.provider = f({ signal: new AbortController().signal, invalidate() {} })
+      },
+    },
+    emit() {},
+  }
+  env.restart = async () => {
+    await env.hub?.dispose()
+    env.hub = new Hub(dir, dir)
+    env.hub.extensions = new Contributions(context)
+    await env.hub.start()
+  }
+  await env.restart()
+  t.after(async () => {
+    await env.hub.dispose()
+    await rm(dir, { recursive: true, force: true })
+  })
+  env.row = async (id = 'todo') => (await env.hub.list()).items.find((r) => r.id === id)
+  env.change = async (action, purge = false) => env.hub.change(action, { ...(await env.row()), purge })
+  env.call = async (method, args) => env.hub.call({ ...(await env.row()), method, args })
+  env.tool = async (id, args = {}) =>
+    JSON.parse(await tools.get('hub_todo_' + id).execute(args, { signal: AbortSignal.timeout(2000) }))
+  env.publish = async (version, transform = () => {}) => {
+    const index = JSON.parse(await readFile(join(market, 'index.json')))
+    const item = index.bundles.find((row) => row.id === 'todo')
+    const data = JSON.parse(await readFile(join(market, archive(item))))
+    item.version = data.version = version
+    transform(data)
+    item.capabilities = data.capabilities
+    const bytes = JSON.stringify(data)
+    item.sha256 = digest(bytes)
+    await writeFile(join(market, archive(item)), bytes)
+    await writeFile(join(market, 'index.json'), JSON.stringify(index))
+  }
+  return env
+}
+test('原五个模块、单卡片、双向共享、重启、停用、保留数据重装和可选清除', async (t) => {
+  const env = await setup(t)
+  const { change, call, tool, tools } = env
+  for (const r of (await env.hub.list()).items) await env.hub.change('install', r)
+  const { items } = await env.hub.library()
+  assert.equal(items.length, 6)
+  assert.equal(switchable(items).length, 4)
+  assert.equal(libraryRows(items, 'hub-todo-weekly')[0].id, 'todo')
+  assert.equal(tools.size, 4)
+  assert.equal((await env.provider.list()).length, 3)
+  const todo = await env.row()
+  assert.ok((await env.hub.open(todo)).client)
+  const { id } = await call('create', { title: '测试', due: '' })
+  assert.equal((await tool('list')).tasks[0].id, id)
+  await tool('complete', { id })
+  assert.ok((await call('list')).tasks[0].completedAt)
+  await call('reopen', { id })
+  await tool('create', { title: '第二条', due: '2025-01-01T00:00' })
+  assert.match(env.hub.running.get('todo').reminder, /1 项/)
+  await assert.rejects(tool('create', { title: 'x', due: '2025-02-31T00:00' }))
+  await env.restart()
+  assert.equal((await tool('list')).tasks.length, 2)
+  await change('disable')
+  assert.equal(tools.size, 1)
+  assert.equal((await env.provider.list()).length, 1)
+  await assert.rejects(env.hub.open(todo))
+  await env.publish('1.1.0')
+  await change('update')
+  assert.equal((await env.row()).enabled, false)
+  await change('enable')
+  await change('remove')
+  assert.equal(tools.size, 1)
+  await change('install')
+  assert.equal((await tool('list')).tasks.length, 2)
+  await change('remove', true)
+  await change('install')
+  assert.deepEqual((await tool('list')).tasks, [])
+})
+test('第二个工具注册失败时撤销部分注册，保留旧版本、服务、技能与调用，更新成功释放旧入口', async (t) => {
+  const env = await setup(t)
+  const { change, tools, tool } = env
+  env.conflict = 'hub_todo_list'
+  await assert.rejects(change('install'), /注册工具/)
+  assert.equal(tools.size, 0)
+  assert.equal((await env.row()).status, 'new')
+  env.conflict = ''
+  await change('install')
+  await tool('create', { title: '保留', due: '' })
+  const before = await env.row(),
+    old = env.hub.running.get('todo')
+  const oldSkill = (await env.provider.list())[0]
+  await env.publish('1.2.0', (d) => {
+    d.capabilities.tools[1].id = 'search'
+  })
+  env.conflict = 'hub_todo_search'
+  await assert.rejects(change('update'), /注册工具/)
+  assert.equal((await env.row()).installed, '1.0.0')
+  assert.equal(env.hub.running.get('todo'), old)
+  assert.ok(await env.provider.get(oldSkill))
+  assert.equal(tools.size, 3)
+  assert.equal((await tool('list')).tasks[0].title, '保留')
+  const prev = tools.get('hub_todo_list')
+  env.conflict = ''
+  await change('update')
+  assert.equal(tools.has('hub_todo_list'), false)
+  await assert.rejects(prev.execute({}, { signal: AbortSignal.timeout(1000) }))
+  assert.equal(await env.provider.get(oldSkill), undefined)
+  await assert.rejects(env.hub.open(before))
+  assert.equal((await tool('search')).tasks[0].title, '保留')
+  await env.publish('1.3.0', (d) => {
+    d.host = 'throw Error()'
+  })
+  await assert.rejects(change('update'))
+  assert.equal((await tool('search')).tasks.length, 1)
+})
+test('无页面组合包支持独立 Worker 和多技能，拒绝空包、同名与清单不符', async (t) => {
+  const env = await setup(t)
+  await env.publish('1.1.0', (d) => {
+    d.client = d.css = d.host = ''
+    const c = d.capabilities
+    c.ui = c.service = false
+    c.tools = [{ id: 'show', parameters: {}, description: 'show' }]
+    d.tools = ['export function activate(){return ()=>42}']
+  })
+  await env.change('install')
+  const row = await env.row()
+  await assert.rejects(env.hub.open(row))
+  assert.equal(switchable([row]).length, 0)
+  assert.equal(await env.tool('show'), 42)
+  assert.equal((await env.provider.list()).length, 2)
+  const c = row.capabilities
+  const bad = (capabilities) => validate({ schema: 2, items: [], bundles: [{ ...row, capabilities }] })
+  assert.throws(() => bad({ ...c, tools: [], skills: [] }))
+  assert.throws(() => bad({ ...c, tools: [...c.tools, ...c.tools] }))
+  const bytes = Buffer.from((await env.hub.record('todo')).payload, 'base64')
+  assert.throws(() => decode({ ...row, capabilities: { ...c, skills: [] } }, bytes))
+})

@@ -1,0 +1,75 @@
+import { randomUUID } from 'node:crypto'
+const two = (n) => String(n).padStart(2, '0')
+const local = (d) =>
+  d.getFullYear() +
+  '-' +
+  two(d.getMonth() + 1) +
+  '-' +
+  two(d.getDate()) +
+  'T' +
+  two(d.getHours()) +
+  ':' +
+  two(d.getMinutes())
+function fields({ title, due }) {
+  if (typeof title !== 'string' || !title.trim() || title.length > 160 || /[\p{Cc}]/u.test(title))
+    throw Error('title')
+  if (
+    typeof due !== 'string' ||
+    (due && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(due) || local(new Date(due)) !== due))
+  )
+    throw Error('due')
+  return { title: title.trim(), due }
+}
+export function activate(store) {
+  let tasks = store.read() ?? []
+  if (!Array.isArray(tasks)) throw Error('Invalid data')
+  for (const t of tasks) {
+    fields(t)
+    if (!t.id || typeof t.id !== 'string') throw Error('Invalid task')
+  }
+  let last
+  function tick() {
+    const now = local(new Date())
+    const count = tasks.filter((t) => !t.completedAt && t.due && t.due <= now).length
+    if (last !== count) {
+      last = count
+      store.remind(count ? '有 ' + count + ' 项待办已到期。' : '')
+    }
+  }
+  tick()
+  setInterval(tick, 5000)
+  // No awaits between validation, durable write and replacing the in-memory list.
+  return (method, args = {}) => {
+    const now = local(new Date())
+    if (method === 'list') return { today: now.slice(0, 10), tasks }
+    const index = tasks.findIndex((t) => t.id === args.id)
+    if (method !== 'create' && index < 0) throw Error('Missing task')
+    const next = tasks.slice()
+    let task = { ...tasks[index] }
+    switch (method) {
+      case 'create':
+        if (tasks.length >= 1000) throw Error('Limit')
+        task = { id: randomUUID(), ...fields(args), createdAt: now, completedAt: null }
+        next.unshift(task)
+        break
+      case 'edit':
+        next[index] = task = { ...task, ...fields(args) }
+        break
+      case 'complete':
+        next[index] = task = { ...task, completedAt: task.completedAt || now }
+        break
+      case 'reopen':
+        next[index] = task = { ...task, completedAt: null }
+        break
+      case 'delete':
+        next.splice(index, 1)
+        break
+      default:
+        throw Error('Unsupported method')
+    }
+    store.write(next)
+    tasks = next
+    tick()
+    return task
+  }
+}
