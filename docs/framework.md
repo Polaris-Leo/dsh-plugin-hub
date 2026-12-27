@@ -1,4 +1,4 @@
-# 子插件中心框架维护规范 · v0.7.1
+# 子插件中心框架维护规范 · v0.8.0
 
 DSH 只安装 `@nakiripolaris/dsh-plugin-hub` 一个组合包。框架初装为空，每个子模块以一个 ID、一个版本、一份归档和一条本地记录为单位安装与管理。添加模块请按[子模块接入规范](modules.md)操作。只有修改宿主对接、市场格式或运行时行为时，才需要改动下列框架代码。
 
@@ -15,6 +15,8 @@ DSH 只安装 `@nakiripolaris/dsh-plugin-hub` 一个组合包。框架初装为�
 
 宿主兼容范围以 `engines` 为准，当前声明 Node `^22.19.0 || >=24`、DSH `>=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0`。调整前应逐版验证实际接口。框架版本、子模块版本、市场 `schema` 和归档 `api` 分别维护。
 
+[窗口会话](../framework/session-view.js) 根据 DSH 当前窗口选中的对话和工作区成员关系更新面板。[调用上下文](../framework/invocation.js) 按工具执行方解析实际会话。只有声明 `capabilities.service.context` 的模块可接收上下文。宿主升级后需用同目录不同工作区、子会话、上下文缺失和切换时的旧请求验证这两个入口。
+
 ## 两条构建路径
 
 - **构建框架包**用 `npm run build`。[build.mjs](../scripts/build.mjs) 把客户端和样式编入 `lib/client.js`，复用宿主的 React 与 UI 组件。`npm pack` 会触发构建。核对归档包含 `framework/*.js`、`framework/identity.json`、`lib/client.js`、`cordis.patch.yml` 和包元数据，排除 `plugins/` 与 `market/`。
@@ -26,13 +28,18 @@ DSH 只安装 `@nakiripolaris/dsh-plugin-hub` 一个组合包。框架初装为�
 
 ### 市场目录和归档
 
-`market/index.json` 使用 `schema: 2`，上限 1 MiB。三个数组共计最多 500 项，ID 全局唯一。以下是构建器的分组规则，保留分组可让旧客户端跳过不认识的能力。
+`market/index.json` 使用 `schema: 2`，上限 1 MiB。各数组共计最多 500 项，含兼容条目。每个客户端只展示每个 ID 的一个版本。以下是构建器的分组规则，保留分组可让旧客户端跳过不认识的能力。
 
 | 目录数组 | 目录中的 `type` | 归档 `api` | 归档附加内容 |
 | --- | --- | --- | --- |
 | `items`，必有 | `ui`、`service` | 1 | 通过通用入口提供 UI 或后台。v0.3 只读此数组。 |
 | `extensions` | `tool`、`skill` | 1 | 工具携带 `parameters`，技能携带正文 `content`。 |
 | `bundles` | `bundle` | 2 | `capabilities`、`tools`、`skills`。源码以 `capabilities` 声明，省略 `type`。 |
+| `scopedBundles` | `bundle` | 2 | 使用服务上下文或工具可选参数。旧客户端跳过本组。 |
+
+每组内 ID 必须唯一。仅允许 `scopedBundles` 覆盖同 ID 且版本严格更低的组合包。新框架优先选择新版，旧框架仍使用 `bundles` 中的兼容版本。安装记录始终只有一份。
+
+模块首次启用这些能力时，如需继续向旧框架提供原版本，在该模块源码目录添加 `compat.json`。填写旧包的 `version`、`sha256`、`description` 和可选 `notes`，并保留 `market/` 中已发布的对应归档。构建器核对摘要并解码旧包，拒绝引用不匹配或仍要求新能力的归档。无兼容声明时旧客户端不会收到新包。示例见[兼容声明](../plugins/todo/compat.json)。
 
 目录项含 `id`、`title`、`description`、`type`、`version`、`sha256`，可有 `icon`、`notes` 和 `bytes`。组合包另含规范化的 `capabilities`。归档名为 `<id>-<version>.hub.json`，上限 2 MiB。校验针对归档原始字节（包括构建器写入的末尾换行），摘要为小写十六进制 SHA-256。摘要只能说明内容与目录相符，仍需核对来源。
 

@@ -9,6 +9,7 @@ import {
   Switch,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Feed } from './live.js'
+import { createSessionView } from './session-view.js'
 import { Batch } from './batch.jsx'
 import {
   hasPanel,
@@ -31,6 +32,12 @@ import { Workspace, kind } from './module.jsx'
 import { Library, Navigation, Search } from './library.jsx'
 export const inject = ['slots', 'connection']
 export function apply(ctx) {
+  const hubSessionView = createSessionView()
+  for (const key of ['sessions', 'workspaces']) {
+    ctx.inject([key], (scope) => {
+      scope.effect(() => hubSessionView.bind(key, scope.get(key)?.list))
+    })
+  }
   ctx.inject(['sessions', 'inputTriggers', 'remote'], (scope) => {
     let disposed = false
     scope.effect(() => () => {
@@ -53,7 +60,7 @@ export function apply(ctx) {
   function register(name, options) {
     ctx.effect(() =>
       ctx.slots.inject(name, () =>
-        ctx.slots.register({ name, ...options, inject: () => ({ connection: ctx.connection }) }, Panel),
+        ctx.slots.register({ name, ...options, inject: () => ({ connection: ctx.connection, hubSessionView }) }, Panel),
       ),
     )
   }
@@ -457,7 +464,7 @@ function Reminders({ connection, feed }) {
     </div>
   ))
 }
-function Panel({ connection }) {
+function Panel({ connection, hubSessionView }) {
   const feed = React.useMemo(() => new Feed(), [connection])
   const [connected, setConnected] = React.useState(true)
   React.useEffect(() => feed.start(connection, setConnected), [connection, feed])
@@ -474,7 +481,7 @@ function Panel({ connection }) {
       {!connected && <p role="status" className="ph-info">实时同步已中断，正在重新连接…</p>}
       <Reminders connection={connection} feed={feed} />
       <Workspace
-        {...{ connection, feed, market, active, items, switchTo, sync }}
+        {...{ connection, feed, market, active, items, switchTo, sync, hubSessionView }}
         back={() => {
           restoreFocus.current = active
           switchTo(null)

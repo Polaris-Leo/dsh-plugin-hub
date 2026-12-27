@@ -47,6 +47,15 @@ export function capabilities(id, c) {
       if (tool) {
         validateParameters(x.parameters)
         spec.parameters = x.parameters
+        if (x.optional !== undefined) {
+          check(
+            Array.isArray(x.optional) && x.optional.length > 0 &&
+              new Set(x.optional).size === x.optional.length &&
+              x.optional.every((key) => typeof key === 'string' && Object.hasOwn(x.parameters, key)),
+            '可选参数必须是已声明且不重复的参数名。',
+          )
+          spec.optional = x.optional
+        }
         if (x.method !== undefined) {
           check(
             c.service && typeof x.method === 'string' && /^[a-z][a-zA-Z0-9_-]{0,47}$/.test(x.method),
@@ -61,7 +70,8 @@ export function capabilities(id, c) {
   const tools = entries(c.tools, true),
     skills = entries(c.skills, false)
   check(c.ui || c.service || tools.length || skills.length, '无法安装空模块。')
-  return { ui: c.ui, service: c.service, tools, skills }
+  check(c.context === undefined || (c.context === true && c.service), '对话上下文需要常驻服务。')
+  return { ui: c.ui, service: c.service, tools, skills, ...(c.context ? { context: true } : {}) }
 }
 
 // Normalize existing single-purpose packages without rewriting their saved payloads.

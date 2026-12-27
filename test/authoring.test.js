@@ -153,3 +153,36 @@ test('文档中的源码清单及独立工具片段与当前约束一致', async
   checkSource(other)
   assert.equal(marketRow(other).capabilities.tools[0].id, standalone.id)
 })
+
+test('需上下文或可选参数的模块只对新框架可见，兼容归档需固定摘要并通过校验', async (t) => {
+  const { cwd, create, check, build, output } = await project(t)
+  create('sample', 'service,tools')
+  const dir = join(cwd, 'plugins', 'sample')
+  const file = join(dir, 'module.json')
+  const market = async () => JSON.parse(await readFile(join(output, 'index.json')))
+  const meta = JSON.parse(await readFile(file))
+  build()
+  const [prior] = (await market()).bundles
+  const old = await readFile(join(output, check().modules[0].archive))
+  meta.version = '9.0.0'
+  meta.capabilities.service.context = true
+  await writeFile(file, JSON.stringify(meta))
+  build()
+  assert.deepEqual((await market()).bundles, [])
+  assert.equal((await market()).scopedBundles[0].capabilities.context, true)
+  delete meta.capabilities.service.context
+  const tool = meta.capabilities.tools[0]
+  tool.parameters.scope = 'string'
+  tool.optional = ['scope']
+  await writeFile(file, JSON.stringify(meta))
+  const compat = join(dir, 'compat.json')
+  const { version, description, sha256 } = prior
+  await writeFile(compat, JSON.stringify({ version, description, sha256: '0'.repeat(64) }))
+  assert.equal(check(false).ok, false)
+  await writeFile(compat, JSON.stringify({ version, description, sha256 }))
+  build()
+  const index = await market()
+  assert.equal(index.bundles[0].sha256, digest(old))
+  assert.deepEqual(index.scopedBundles[0].capabilities.tools[0].optional, ['scope'])
+  assert.equal((await new Hub(cwd, cwd).list()).items[0].version, meta.version)
+})

@@ -11,7 +11,7 @@ import { switchable, libraryRows } from '../framework/view.js'
 import { decode } from '../framework/runtime.js'
 
 const operations = ['create', 'edit', 'complete', 'reopen', 'delete']
-const todoTools = ['hub_todo_list', ...operations.flatMap((op) => ['hub_todo_' + op, 'hub_todo_batch_' + op])]
+const todoTools = ['hub_todo_list', 'hub_todo_move', 'hub_todo_next', 'hub_todo_submit', ...operations.flatMap((op) => ['hub_todo_' + op, 'hub_todo_batch_' + op])]
 
 async function setup(t) {
   const dir = await mkdtemp(join(tmpdir(), 'hub5-'))
@@ -28,7 +28,7 @@ async function setup(t) {
   ])
   const source = new URL('../market/', import.meta.url)
   const index = JSON.parse(await readFile(new URL('index.json', source)))
-  for (const key of ['items', 'extensions', 'bundles']) {
+  for (const key of ['items', 'extensions', 'bundles', 'scopedBundles']) {
     index[key] = index[key].filter(({ id }) => fixtures.has(id))
   }
   for (const item of validate(index)) {
@@ -66,12 +66,12 @@ async function setup(t) {
   })
   env.row = async (id = 'todo') => (await env.hub.list()).items.find((r) => r.id === id)
   env.change = async (action, purge = false) => env.hub.change(action, { ...(await env.row()), purge })
-  env.call = async (method, args) => env.hub.call({ ...(await env.row()), method, args })
+  env.call = async (method, args) => env.hub.call({ ...(await env.row()), method, args: { scope: 'session', ...args }, context: { sessionId: 'test' } })
   env.tool = async (id, args = {}) =>
-    JSON.parse(await tools.get('hub_todo_' + id).execute(args, { signal: AbortSignal.timeout(2000) }))
+    JSON.parse(await tools.get('hub_todo_' + id).execute(args, { signal: AbortSignal.timeout(2000), agent: { session: { id: 'test' } } }))
   env.publish = async (transform = () => {}) => {
     const index = JSON.parse(await readFile(join(market, 'index.json')))
-    const item = index.bundles.find((row) => row.id === 'todo')
+    const item = index.scopedBundles.find((row) => row.id === 'todo')
     const data = JSON.parse(await readFile(join(market, archive(item))))
     const [major, minor] = item.version.split('.')
     item.version = data.version = [major, Number(minor) + 1, 0].join('.')
@@ -94,7 +94,7 @@ test('原五个模块、单卡片、双向共享、重启、停用、保留数�
   assert.equal(switchable(items).length, 4)
   assert.equal(libraryRows(items, 'hub-todo-weekly')[0].id, 'todo')
   assert.deepEqual(new Set(tools.keys()), new Set([...todoTools, 'hub_text_metrics']))
-  assert.equal((await env.provider.list()).length, 3)
+  assert.equal((await env.provider.list()).length, 4)
   const todo = await env.row()
   assert.ok((await env.hub.open(todo)).client)
   const { id } = await call('create', { title: '测试', due: '' })
@@ -167,6 +167,7 @@ test('无页面组合包支持独立 Worker 和多技能，拒绝空包、同名
     d.client = d.css = d.host = ''
     const c = d.capabilities
     c.ui = c.service = false
+    delete c.context
     c.tools = [{ id: 'show', parameters: {}, description: 'show' }]
     d.tools = ['export function activate(){return ()=>42}']
   })
@@ -175,7 +176,7 @@ test('无页面组合包支持独立 Worker 和多技能，拒绝空包、同名
   await assert.rejects(env.hub.open(row))
   assert.equal(switchable([row]).length, 0)
   assert.equal(await env.tool('show'), 42)
-  assert.equal((await env.provider.list()).length, 2)
+  assert.equal((await env.provider.list()).length, 3)
   const c = row.capabilities
   const bad = (capabilities) => validate({ schema: 2, items: [], bundles: [{ ...row, capabilities }] })
   assert.throws(() => bad({ ...c, tools: [], skills: [] }))
@@ -356,7 +357,7 @@ test('对话批量工具共享页面清单，每批只发一次数据通知，�
     assert.ok(tools.has(name), name)
     assert.deepEqual(tools.get(name).parameters, {
       type: 'object',
-      properties: { items_json: { type: 'string' } },
+      properties: { items_json: { type: 'string' }, scope: { type: 'string' } },
       required: ['items_json'],
       additionalProperties: false,
     })

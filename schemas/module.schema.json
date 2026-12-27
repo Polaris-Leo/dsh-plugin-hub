@@ -101,6 +101,13 @@
         "id": { "$ref": "#/$defs/identifier" },
         "description": { "$ref": "#/$defs/shortText" },
         "parameters": { "$ref": "#/$defs/parameters" },
+        "optional": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string" },
+          "description": "可省略的参数名，须在 parameters 中声明。"
+        },
         "method": {
           "type": "string",
           "pattern": "^[a-z][a-zA-Z0-9_-]{0,47}$",
@@ -145,7 +152,8 @@
           "additionalProperties": false,
           "required": ["entry"],
           "properties": {
-            "entry": { "$ref": "#/$defs/path", "description": "后台服务入口，导出 activate(store)。" }
+            "entry": { "$ref": "#/$defs/path", "description": "后台服务入口，导出 activate(store)。" },
+            "context": { "const": true, "description": "按调用提供 DSH 当前对话和工作区标识。" }
           }
         },
         "tools": {

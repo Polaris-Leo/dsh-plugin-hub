@@ -26,15 +26,31 @@ export const validVersion = (v) =>
   typeof v === 'string' && /^(0|[1-9]\d{0,8})(\.(0|[1-9]\d{0,8})){2}$/.test(v)
 export function validate(data) {
   check(data?.schema === 2 && Array.isArray(data.items) && data.items.length <= 500)
-  const seen = new Set()
   const extra = data.extensions ?? [],
-    bundles = data.bundles ?? []
+    bundles = data.bundles ?? [],
+    scoped = data.scopedBundles ?? []
   check(
     Array.isArray(extra) &&
       Array.isArray(bundles) &&
-      data.items.length + extra.length + bundles.length <= 500,
+      Array.isArray(scoped) &&
+      data.items.length + extra.length + bundles.length + scoped.length <= 500,
   )
-  return [...data.items, ...extra, ...bundles].map((r) => {
+  const base = validateRows([...data.items, ...extra, ...bundles])
+  if (!scoped.length) return base
+  // Older hubs ignore this group. A replacement may only upgrade its own bundle.
+  const selected = new Map(base.map((r) => [r.id, r]))
+  for (const row of validateRows(scoped)) {
+    const previous = selected.get(row.id)
+    check(row.type === 'bundle')
+    check(!previous || (previous.type === 'bundle' && compare(row.version, previous.version) > 0))
+    selected.set(row.id, row)
+  }
+  return [...selected.values()]
+}
+
+function validateRows(rows) {
+  const seen = new Set()
+  return rows.map((r) => {
     check(r && validId(r.id) && !seen.has(r.id) && validVersion(r.version))
     seen.add(r.id)
     const { id, title, description, version, sha256 } = r
