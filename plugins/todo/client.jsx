@@ -267,10 +267,12 @@ export default function create(React, { Button, Input }) {
                     role="checkbox"
                     aria-checked={!!t.completedAt}
                     aria-label={t.title}
+                    title={t.completedAt ? '恢复为待完成' : '标记为已完成'}
                     disabled={busy || editing?.id === t.id}
                     onClick={() => {
                       ask(null)
-                      change(t.completedAt ? 'reopen' : 'complete', { id: t.id })
+                      if (t.completedAt) change('reopen', { id: t.id, revision: t.revision })
+                      else change('complete', { id: t.id })
                     }}
                   >
                     {!!t.completedAt && <Glyph kind="check" />}
@@ -327,6 +329,10 @@ export default function create(React, { Button, Input }) {
           <p>
             可以直接说「添加一条待办，整理读书笔记」「把整理读书笔记改到明天上午十点」
             或「把整理读书笔记标为完成」。
+          </p>
+          <p>
+            误勾完成时，可以说「把整理读书笔记恢复为待完成」。助手会用 hub_todo_reopen
+            取消勾选，保留原截止时间。已到期的任务会重新提醒。
           </p>
           <p>
             改名和调整期限用 hub_todo_edit。明确说「删除待办『整理读书笔记』」会调用

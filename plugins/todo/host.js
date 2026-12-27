@@ -20,12 +20,15 @@ function fields({ title, due }) {
     throw Error('due')
   return { title: title.trim(), due }
 }
-// Compare the displayed task with the current one without changing the on-disk format.
-function revision({ id, title, due, createdAt, completedAt }) {
+// Keep old revisions until a task is reopened. Two completions can share the same minute.
+function revision({ id, title, due, createdAt, completedAt, reopenKey = '' }) {
   const fields = JSON.stringify([id, title, due, createdAt, completedAt])
-  return createHash('sha256').update(fields).digest('hex').slice(0, 16)
+  return createHash('sha256').update(fields).update(reopenKey).digest('hex').slice(0, 16)
 }
-const snapshot = (task) => ({ ...task, revision: revision(task) })
+function snapshot(task) {
+  const { reopenKey, ...visible } = task
+  return { ...visible, revision: revision(task) }
+}
 
 export function activate(store) {
   let tasks = store.read() ?? []
@@ -34,6 +37,7 @@ export function activate(store) {
   for (const t of tasks) {
     fields(t)
     if (!t.id || typeof t.id !== 'string' || ids.has(t.id)) throw Error('Invalid task')
+    if (t.reopenKey !== undefined && typeof t.reopenKey !== 'string') throw Error('Invalid task')
     ids.add(t.id)
   }
   let last, timer
@@ -64,7 +68,7 @@ export function activate(store) {
     if (method === 'list') return { today: now.slice(0, 10), tasks: tasks.map(snapshot) }
     const index = tasks.findIndex((t) => t.id === args.id)
     if (method !== 'create' && index < 0) throw Error('Missing task')
-    if ((method === 'edit' || method === 'delete') && revision(tasks[index]) !== args.revision)
+    if (['edit', 'delete', 'reopen'].includes(method) && revision(tasks[index]) !== args.revision)
       throw Error('Task changed')
     const next = tasks.slice()
     let task = { ...tasks[index] }
@@ -83,7 +87,8 @@ export function activate(store) {
         next[index] = task = { ...task, completedAt: task.completedAt || now }
         break
       case 'reopen':
-        next[index] = task = { ...task, completedAt: null }
+        if (!task.completedAt) throw Error('Task already pending')
+        next[index] = task = { ...task, completedAt: null, reopenKey: randomUUID() }
         break
       case 'delete':
         next.splice(index, 1)
