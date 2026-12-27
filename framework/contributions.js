@@ -1,8 +1,9 @@
+import identity from './identity.json' with { type: 'json' }
 import { check, Notice } from './catalog.js'
 import { Service } from './runtime.js'
 import { contributions } from './capabilities.js'
 
-const provider = 'polaris-plugin-hub'
+const provider = identity.id
 export class Contributions {
   groups = new Map()
   constructor(ctx) {
@@ -40,7 +41,7 @@ export class Contributions {
   refresh() {
     if (this.control.signal.aborted) return
     this.control.invalidate()
-    this.ctx.emit('plugin-manager/changed', { reason: 'plugin', hubSkillsChanged: true })
+    this.ctx.emit('plugin-manager/changed', { reason: 'plugin', hubSkillsChanged: true, hubId: provider })
   }
   register(group, spec) {
     const { id, hash, service } = group

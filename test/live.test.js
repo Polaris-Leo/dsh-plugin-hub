@@ -5,7 +5,6 @@ import { Hub, endpoint } from '../framework/index.js'
 import { Service } from '../framework/runtime.js'
 import { Changes } from '../framework/events.js'
 import { Feed, dataKey } from '../framework/live.js'
-import { activate } from '../plugins/todo/host.js'
 
 test('订阅只允许所有者，连接、调用和框架关闭均释放等待者', async () => {
   const hub = new Hub('.')
@@ -137,34 +136,6 @@ test('通用服务能够主动通知内存状态，失败的存储不产生事�
   await service.request('notify')
   await service.request('read')
   assert.deepEqual(seen, ['data'])
-})
-
-test('按截止时刻通知，完成后取消未触发的提醒', (t) => {
-  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date(2026, 5, 1, 12).getTime() })
-  const reminders = []
-  let invalidations = 0
-  const todo = activate({
-    read() {
-      return []
-    },
-    write() {},
-    remind(msg) {
-      reminders.push(msg)
-    },
-    invalidate() {
-      invalidations++
-    },
-  })
-  todo('create', { title: 'a', due: '2026-06-01T12:01' })
-  const b = todo('create', { title: 'b', due: '2026-06-01T12:02' })
-  todo('complete', { id: b.id })
-  t.mock.timers.tick(59999)
-  assert.equal(invalidations, 0)
-  t.mock.timers.tick(1)
-  assert.equal(invalidations, 1)
-  assert.match(reminders.at(-1), /1 项/)
-  t.mock.timers.tick(90000)
-  assert.equal(invalidations, 1)
 })
 
 test('服务初始化后的异步状态在首次请求前也能通知', { timeout: 2000 }, async (t) => {

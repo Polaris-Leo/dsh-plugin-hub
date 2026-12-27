@@ -1,3 +1,4 @@
+import identity from '../framework/identity.json' with { type: 'json' }
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, writeFile, mkdir, rm, readFile, readdir } from 'node:fs/promises'
@@ -43,7 +44,7 @@ test('empty framework, internal UI only, disable, offline restart and removal', 
   await hub.change('install', await row())
   const r = await row()
   assert.match((await hub.open(r)).client, /export default/)
-  assert.deepEqual((await readdir(dir)).sort(), ['market', 'plugin-hub'])
+  assert.deepEqual((await readdir(dir)).sort(), ['market', identity.dataDir].sort())
   await hub.change('disable', r)
   await assert.rejects(hub.open(r))
   await assert.rejects(hub.change('remove', r))
@@ -230,7 +231,7 @@ test('纯 Tool 和 Skill 按需注册，更新替换旧调用，停用卸载及�
   const row = async (type) => (await hub.list()).items.find((r) => r.type === type)
   await write('1.0.0')
   for (const type of ['skill', 'tool']) await hub.change('install', await row(type))
-  const tool = tools.get('hub_example_tool')
+  const tool = tools.get(identity.prefix + '_example_tool')
   const exec = { signal: new AbortController().signal }
   assert.equal(await tool.execute({ text: 'hello' }, exec), 'hello 1.0.0')
   await assert.rejects(tool.execute({ text: true }, exec))
@@ -241,7 +242,7 @@ test('纯 Tool 和 Skill 按需注册，更新替换旧调用，停用卸载及�
   for (const type of ['skill', 'tool']) await hub.change('update', await row(type))
   await assert.rejects(tool.execute({ text: 'old' }, exec))
   assert.equal(await provider.get(skill, {}), undefined)
-  assert.equal(await tools.get('hub_example_tool').execute({ text: 'hello' }, exec), 'hello 2.0.0')
+  assert.equal(await tools.get(identity.prefix + '_example_tool').execute({ text: 'hello' }, exec), 'hello 2.0.0')
   for (const type of ['skill', 'tool']) await hub.change('disable', await row(type))
   assert.equal(tools.size, 0)
   assert.deepEqual(await provider.list({}), [])

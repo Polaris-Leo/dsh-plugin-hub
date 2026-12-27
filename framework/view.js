@@ -1,3 +1,4 @@
+import identity from './identity.json' with { type: 'json' }
 export const labels = {
   new: '未安装',
   current: '已安装',
@@ -87,7 +88,7 @@ export async function applyUpdates(rows, update, stopped) {
 }
 export const isAgent = (type) => type === 'tool' || type === 'skill'
 export function entryName({ type, id }) {
-  return type === 'tool' ? 'hub_' + id.replaceAll('-', '_') : 'hub-' + id
+  return identity.prefix + (type === 'tool' ? '_' + id.replaceAll('-', '_') : '-' + id)
 }
 export function switchable(items) {
   return libraryRows(items, '').filter((r) => r.enabled && !r.broken && hasPanel(r))

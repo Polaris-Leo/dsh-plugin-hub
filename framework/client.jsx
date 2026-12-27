@@ -1,3 +1,4 @@
+import identity from './identity.json' with { type: 'json' }
 import * as React from 'react'
 import {
   Button,
@@ -36,7 +37,7 @@ export function apply(ctx) {
       disposed = true
     })
     scope.remote.$on('plugin-manager/changed', (event) => {
-      if (!event?.hubSkillsChanged) return
+      if (!event?.hubSkillsChanged || (event.hubId && event.hubId !== identity.id)) return
       queueMicrotask(() => {
         if (disposed) return
         const sessions = scope.get('sessions'),
@@ -56,7 +57,7 @@ export function apply(ctx) {
       ),
     )
   }
-  register('plugins.tab', { id: 'polaris-plugin-hub', label: () => '子插件中心', order: 65 })
+  register('plugins.tab', { id: identity.id, label: () => identity.title, order: 65 })
   register('plugins.bundle.config', { key: __BUNDLE_NAME__ })
 }
 const tabs = { all: '全部', new: '未安装', update: '可更新' }
@@ -437,7 +438,7 @@ function Reminders({ connection, feed }) {
     async function read() {
       const request = ++latest
       try {
-        const r = await connection.rpc.call('/polaris-plugin-hub', 'reminders', {})
+        const r = await connection.rpc.call('/' + identity.id, 'reminders', {})
         if (request === latest && r.ok) set(r.value)
       } catch {
         // A fresh snapshot follows a reconnect.
@@ -469,7 +470,7 @@ function Panel({ connection }) {
   const [active, switchTo] = React.useState(null)
   const restoreFocus = React.useRef(null)
   return (
-    <section className="ph-panel" aria-label="子插件中心">
+    <section className="ph-panel" aria-label={identity.title}>
       {!connected && <p role="status" className="ph-info">实时同步已中断，正在重新连接…</p>}
       <Reminders connection={connection} feed={feed} />
       <Workspace
@@ -533,7 +534,7 @@ function Page({ connection, feed, market, navigate, hubView, active, switchTo, s
     const call = async (a, args) => {
       let result
       try {
-        result = await connection.rpc.call('/polaris-plugin-hub', a, args)
+        result = await connection.rpc.call('/' + identity.id, a, args)
       } catch {
         throw Object.assign(Error('与 DSH 的连接中断，请刷新核对实际状态。'), { disconnected: true })
       }
@@ -641,7 +642,7 @@ function Page({ connection, feed, market, navigate, hubView, active, switchTo, s
     const off = feed.on('library', async () => {
       const request = ++latest
       const current = seq.current
-      const result = await connection.rpc.call('/polaris-plugin-hub', 'library', {})
+      const result = await connection.rpc.call('/' + identity.id, 'library', {})
       if (request !== latest || current !== seq.current || !result.ok) return
       set(result.value)
       sync(result.value.writable ? result.value.items : [])

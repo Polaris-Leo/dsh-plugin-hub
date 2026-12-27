@@ -1,3 +1,4 @@
+import { activate } from '../plugins/todo/host.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, writeFile, rm, cp } from 'node:fs/promises'
@@ -205,4 +206,32 @@ test('写入唤醒订阅者，读操作、校验失败和旧服务均不触发�
   assert.equal((await watch()).cursor, disabled.cursor)
   await change('enable')
   assert.equal((await tool('list')).tasks.length, 1)
+})
+
+test('按截止时刻通知，完成后取消未触发的提醒', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date(2026, 5, 1, 12).getTime() })
+  const reminders = []
+  let invalidations = 0
+  const todo = activate({
+    read() {
+      return []
+    },
+    write() {},
+    remind(msg) {
+      reminders.push(msg)
+    },
+    invalidate() {
+      invalidations++
+    },
+  })
+  todo('create', { title: 'a', due: '2026-06-01T12:01' })
+  const b = todo('create', { title: 'b', due: '2026-06-01T12:02' })
+  todo('complete', { id: b.id })
+  t.mock.timers.tick(59999)
+  assert.equal(invalidations, 0)
+  t.mock.timers.tick(1)
+  assert.equal(invalidations, 1)
+  assert.match(reminders.at(-1), /1 项/)
+  t.mock.timers.tick(90000)
+  assert.equal(invalidations, 1)
 })

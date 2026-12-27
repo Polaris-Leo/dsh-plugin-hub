@@ -1,6 +1,10 @@
 # 在 DSH 子插件中心创建子模块
 
-适用于 `@nakiripolaris/dsh-plugin-hub` v0.6.0 仓库。所有命令从含 `package.json` 和 `plugins/` 的根目录执行。用户说「子插件」「子模块」时，默认目标是框架内部模块。只给框架本身配置 DSH 组合包、Cordis 和宿主入口。
+<!-- original-only -->
+新建独立框架或按现有范式增加子模块时，先看[框架与子模块开发范式](docs/pattern.md)。新框架从 `npm run framework:new -- reading --title 阅读中心` 开始。已有框架直接在其项目中运行 `module:new`。
+<!-- end-original -->
+
+适用于 `@nakiripolaris/dsh-plugin-hub` v0.7.0 仓库。所有命令从含 `package.json` 和 `plugins/` 的根目录执行。用户说「子插件」「子模块」时，默认目标是框架内部模块。只给框架本身配置 DSH 组合包、Cordis 和宿主入口。
 
 ## 操作顺序
 

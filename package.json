@@ -1,6 +1,6 @@
 {
   "name": "@nakiripolaris/dsh-plugin-hub",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "子插件中心 · 使用和管理已安装的子插件，在市场中发现和更新模块",
   "repository": {
     "type": "git",
@@ -27,6 +27,7 @@
   },
   "files": [
     "framework/*.js",
+    "framework/identity.json",
     "lib/client.js",
     "cordis.patch.yml"
   ],
@@ -44,6 +45,7 @@
   },
   "scripts": {
     "build": "node scripts/framework.mjs",
+    "framework:new": "node scripts/create-framework.mjs",
     "module:new": "node scripts/create-module.mjs",
     "module:check": "node scripts/market.mjs --check",
     "market": "node scripts/market.mjs",
