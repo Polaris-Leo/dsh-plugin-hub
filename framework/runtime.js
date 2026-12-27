@@ -77,7 +77,7 @@ export class Service {
     this.worker.on('exit', () => this.stop())
     this.ready = this.request()
   }
-  request(method, args) {
+  request(method, args, invocation) {
     check(!this.paused, '正在切换模块版本，请稍后重试。')
     check(!this.stopping, '后台服务已停止，请停用后重新启用。')
     const id = this.seq++
@@ -89,7 +89,7 @@ export class Service {
         if (ok) resolve(value)
         else reject(new Notice(id ? '后台调用失败或超时。' : '后台服务启动失败，未切换到新版本。'))
       })
-      if (id) this.worker.postMessage({ id, method, args })
+      if (id) this.worker.postMessage({ id, method, args, invocation })
     })
   }
   stop() {

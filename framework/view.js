@@ -118,6 +118,7 @@ export function badges(c) {
   return [
     c.ui && '界面',
     c.service && '后台',
+    c.context && '对话与工作区',
     c.tools.length && c.tools.length + ' 工具',
     c.skills.length && c.skills.length + ' 技能',
   ].filter(Boolean)

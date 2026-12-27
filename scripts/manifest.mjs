@@ -24,6 +24,7 @@ export function marketRow(meta) {
     )
     input.type = 'bundle'
     input.capabilities = { ui: !!c.ui, service: !!c.service, tools: c.tools ?? [], skills: c.skills ?? [] }
+    if (c.service?.context) input.capabilities.context = true
   }
   return validate({ schema: 2, items: [input] })[0]
 }

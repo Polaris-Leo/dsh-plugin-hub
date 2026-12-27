@@ -2,6 +2,7 @@ import identity from './identity.json' with { type: 'json' }
 import { check, Notice } from './catalog.js'
 import { Service } from './runtime.js'
 import { contributions } from './capabilities.js'
+import { toolInvocation } from './invocation.js'
 
 const provider = identity.id
 export class Contributions {
@@ -46,6 +47,7 @@ export class Contributions {
   register(group, spec) {
     const { id, hash, service } = group
     const fields = Object.entries(spec.parameters)
+    const required = fields.map(([key]) => key).filter((key) => !spec.optional?.includes(key))
     const current = () => check(this.groups.get(id) === group, '工具已停用或版本已变化。')
     return this.ctx.tools.register({
       name: spec.name,
@@ -54,18 +56,20 @@ export class Contributions {
       parameters: {
         type: 'object',
         properties: Object.fromEntries(fields.map(([key, type]) => [key, { type }])),
-        required: fields.map(([key]) => key),
+        required,
         additionalProperties: false,
       },
       output: { schema: { type: 'string' }, render: (_, text) => [{ type: 'text', text }] },
-      execute: async (args, { signal }) => {
+      execute: async (args, { signal, agent }) => {
         current()
         check(
           args &&
             typeof args === 'object' &&
             !Array.isArray(args) &&
-            Object.keys(args).length === fields.length &&
-            fields.every(([k, type]) => Object.hasOwn(args, k) && typeof args[k] === type),
+            required.every((key) => Object.hasOwn(args, key)) &&
+            Object.keys(args).every(
+              (key) => Object.hasOwn(spec.parameters, key) && typeof args[key] === spec.parameters[key],
+            ),
           '工具参数不匹配。',
         )
         signal.throwIfAborted()
@@ -80,7 +84,8 @@ export class Contributions {
           await worker.ready
           current()
           signal.throwIfAborted()
-          const result = await worker.request(spec.method || 'run', args)
+          const invocation = spec.method && group.context ? toolInvocation(this.ctx, agent) : undefined
+          const result = await worker.request(spec.method || 'run', args, invocation)
           signal.throwIfAborted()
           current()
           return typeof result === 'string' ? result : JSON.stringify(result)
@@ -103,7 +108,11 @@ export class Contributions {
   replace(id, r, service) {
     const previous = this.groups.get(id)
     const next = r?.enabled
-      ? { id, hash: r.item.sha256, ...contributions(r), service, workers: new Set(), remove: [] }
+      ? {
+          id, hash: r.item.sha256, ...contributions(r), service,
+          context: r.item.capabilities?.context === true,
+          workers: new Set(), remove: [],
+        }
       : null
     if (next) {
       for (const [key, other] of this.groups) {

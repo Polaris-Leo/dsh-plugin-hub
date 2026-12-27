@@ -3,7 +3,7 @@ import { resolve, join } from 'node:path'
 import { build } from 'esbuild'
 import { checkSource, marketRow } from './manifest.mjs'
 import { contributions } from '../framework/capabilities.js'
-import { archive, validate, digest, check, indexLimit } from '../framework/catalog.js'
+import { archive, validate, validVersion, digest, check, indexLimit } from '../framework/catalog.js'
 import { decode } from '../framework/runtime.js'
 
 const market = resolve('market')
@@ -14,6 +14,23 @@ const modules = []
 const owners = new Map()
 let temp, current
 const catalog = { schema: 2, items: [], extensions: [], bundles: [] }
+const needsScopeSupport = (row) =>
+  row.capabilities?.context || row.capabilities?.tools.some((tool) => tool.optional)
+
+// Keep a pinned, previously shipped archive available to clients that cannot
+// preserve context or optional parameters. Never rebuild it from the new source.
+async function compatibleRow(dir, row) {
+  const { version, sha256, description, notes } = JSON.parse(await readFile(join(dir, 'compat.json'), 'utf8'))
+  check(validVersion(version), '兼容版本无效。')
+  const bytes = await readFile(join(market, archive({ id: row.id, version })))
+  check(digest(bytes) === sha256, '兼容归档与固定摘要不匹配。')
+  const { capabilities } = JSON.parse(bytes)
+  const input = { ...row, version, sha256, description, notes, capabilities, bytes: bytes.length }
+  const [prior] = validate({ schema: 2, items: [], bundles: [input] })
+  check(!needsScopeSupport(prior), '旧框架无法加载该兼容归档。')
+  decode(prior, bytes)
+  return prior
+}
 async function bundle(entry, platform) {
   const result = await build({
     entryPoints: [entry],
@@ -103,7 +120,11 @@ try {
       skills: skills.map(describe),
     })
     if (!checking) await writeFile(join(temp, archive(row)), bytes)
-    if (type === 'bundle') catalog.bundles.push(row)
+    if (needsScopeSupport(row)) {
+      if (files.includes('compat.json')) catalog.bundles.push(await compatibleRow(dir, row))
+      catalog.scopedBundles ??= []
+      catalog.scopedBundles.push(row)
+    } else if (type === 'bundle') catalog.bundles.push(row)
     else if (type === 'skill' || type === 'tool') catalog.extensions.push(row)
     else catalog.items.push(row)
   }

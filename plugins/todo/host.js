@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { destination, inspect, within } from './scope.js'
 const two = (n) => String(n).padStart(2, '0')
 const local = (d) =>
   d.getFullYear() +
@@ -26,7 +27,7 @@ function revision({ id, title, due, createdAt, completedAt, reopenKey = '' }) {
   return createHash('sha256').update(fields).update(reopenKey).digest('hex').slice(0, 16)
 }
 function snapshot(task) {
-  const { reopenKey, ...visible } = task
+  const { reopenKey, owner, claimedBy, ...visible } = task
   return { ...visible, revision: revision(task) }
 }
 
@@ -57,17 +58,45 @@ function batchRows(action, args) {
   return rows
 }
 
-function change(action, task, args, now, batch) {
+function clearWork({ work, result, claimedBy, ...task }) {
+  return { ...task, completedAt: null, reopenKey: randomUUID() }
+}
+
+function change(action, task, args, now, batch, context) {
   if (!task) throw Error('Missing task')
   // The original single complete tool takes just an id and is idempotent.
   if ((batch || action !== 'complete') && revision(task) !== args.revision) throw Error('Task changed')
   switch (action) {
+    case 'move': {
+      if (task.work === 'active') throw Error('Task in progress')
+      const owner = destination(args.target, context)
+      const next = { ...task, reopenKey: randomUUID() }
+      if (owner) next.owner = owner
+      else delete next.owner
+      return next
+    }
+    case 'submit': {
+      if (task.work !== 'active' || !context.sessionId || task.claimedBy !== context.sessionId)
+        throw Error('Not claimed by this conversation')
+      if (typeof args.result !== 'string' || !args.result.trim() || args.result.length > 1000)
+        throw Error('Invalid result')
+      const { claimedBy, ...rest } = task
+      return { ...rest, work: 'review', result: args.result.trim(), reopenKey: randomUUID() }
+    }
+    case 'accept':
+      if (context.source !== 'ui' || task.work !== 'review') throw Error('Requires user review')
+      return { ...task, completedAt: now, work: 'accepted', reopenKey: randomUUID() }
+    case 'reset':
+      if (context.source !== 'ui' || !['active', 'review'].includes(task.work)) throw Error('Invalid reset')
+      return clearWork(task)
     case 'edit': {
+      if (task.work === 'active' || task.work === 'review') throw Error('Reset before editing')
       const { title, due } = fields(args)
       if (task.title === title && task.due === due) return task
       return { ...task, title, due, reopenKey: randomUUID() }
     }
     case 'complete':
+      if (task.work === 'active' || task.work === 'review') throw Error('Requires user review')
       if (task.completedAt) {
         if (batch) throw Error('Task already completed')
         return task
@@ -75,8 +104,9 @@ function change(action, task, args, now, batch) {
       return { ...task, completedAt: now }
     case 'reopen':
       if (!task.completedAt) throw Error('Task already pending')
-      return { ...task, completedAt: null, reopenKey: randomUUID() }
+      return clearWork(task)
     case 'delete':
+      if (task.work === 'active') throw Error('Reset before deleting')
       return null
     default:
       throw Error('Unsupported method')
@@ -91,6 +121,14 @@ export function activate(store) {
     fields(t)
     if (!t.id || typeof t.id !== 'string' || ids.has(t.id)) throw Error('Invalid task')
     if (t.reopenKey !== undefined && typeof t.reopenKey !== 'string') throw Error('Invalid task')
+    if (t.owner !== undefined && (!t.owner || typeof t.owner.workspaceId !== 'string' ||
+      (t.owner.sessionId !== undefined && (typeof t.owner.sessionId !== 'string' || !t.owner.sessionId)) ||
+      (!t.owner.sessionId && !t.owner.workspaceId))) throw Error('Invalid owner')
+    if (t.work !== undefined && (
+      !['active', 'review', 'accepted'].includes(t.work) ||
+      (t.work === 'accepted') !== !!t.completedAt ||
+      (t.work === 'active' ? !t.claimedBy || typeof t.claimedBy !== 'string' : typeof t.result !== 'string')
+    )) throw Error('Invalid work state')
     ids.add(t.id)
   }
   let last, timer
@@ -116,12 +154,47 @@ export function activate(store) {
   }
   schedule()
   // No awaits between validation, durable write and replacing the in-memory list.
-  return (method, args = {}) => {
+  function save(next) {
+    store.write(next)
+    tasks = next
+    schedule()
+  }
+  return (method, input = {}, context = {}) => {
     const now = local(new Date())
-    if (method === 'list') return { today: now.slice(0, 10), tasks: tasks.map(snapshot) }
+    const { scope = context.source === 'tool' ? 'session' : 'all', ...args } = input
+    const owner = destination(scope, context)
+    const visible = (task) => within(task, scope, context)
+    if (method === 'list') return inspect(tasks, scope, context, snapshot, now.slice(0, 10))
+    if (method === 'next') {
+      if (!context.sessionId) throw Error('No active conversation')
+      const active = tasks.find((t) => visible(t) && t.work === 'active')
+      if (active) {
+        if (active.claimedBy !== context.sessionId) throw Error('Queue in use')
+        return snapshot(active)
+      }
+      const first = tasks.find((t) => visible(t) && !t.completedAt && !t.work)
+      if (!first) return null
+      const claimed = { ...first, work: 'active', claimedBy: context.sessionId, reopenKey: randomUUID() }
+      save(tasks.map((t) => t === first ? claimed : t))
+      return snapshot(claimed)
+    }
+    if (method === 'order') {
+      if (context.source !== 'ui' || ![-1, 1].includes(args.direction)) throw Error('Invalid order')
+      const pending = tasks.filter((t) => visible(t) && !t.completedAt && !t.work)
+      const i = pending.findIndex((t) => t.id === args.id)
+      const task = pending[i], other = pending[i + args.direction]
+      if (!task || !other || revision(task) !== args.revision ||
+          other.id !== args.neighbor || revision(other) !== args.neighborRevision) throw Error('Queue changed')
+      const next = tasks.slice()
+      next[tasks.indexOf(task)] = { ...other, reopenKey: randomUUID() }
+      next[tasks.indexOf(other)] = { ...task, reopenKey: randomUUID() }
+      save(next)
+      return { moved: true }
+    }
     const batch = method.startsWith('batch-')
     const action = batch ? method.slice(6) : method
-    if (!Object.hasOwn(changes, action)) throw Error('Unsupported method')
+    if (!Object.hasOwn(changes, action) && (batch || !['move','submit','accept','reset'].includes(action)))
+      throw Error('Unsupported method')
     const rows = batch ? batchRows(action, args) : [args]
 
     // Stage a change set against a single snapshot. No writes or reminders until every row passes.
@@ -129,14 +202,16 @@ export function activate(store) {
     if (action === 'create') {
       if (tasks.length + rows.length > 1000) throw Error('Limit')
       const created = rows.map((row) => ({
-        id: randomUUID(), ...fields(row), createdAt: now, completedAt: null,
+        id: randomUUID(), ...fields(row), createdAt: now, completedAt: null, ...(owner && { owner }),
       }))
       next = [...created, ...tasks]
       results = created.map(snapshot)
     } else {
       const current = new Map(tasks.map((task) => [task.id, task]))
       results = rows.map((row) => {
-        const task = change(action, current.get(row.id), row, now, batch)
+        const prior = current.get(row.id)
+        if (!prior || !visible(prior)) throw Error('Missing task')
+        const task = change(action, prior, row, now, batch, context)
         if (!task) {
           current.delete(row.id)
           return { id: row.id, deleted: true }
@@ -147,9 +222,7 @@ export function activate(store) {
       next = [...current.values()]
     }
     if (next.length !== tasks.length || next.some((task, i) => task !== tasks[i])) {
-      store.write(next)
-      tasks = next
-      schedule()
+      save(next)
     }
     return batch ? { count: results.length, results } : results[0]
   }

@@ -3,6 +3,7 @@ import * as React from 'react'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
 import { switchable, retained } from './view.js'
 import { dataKey, deliver } from './live.js'
+import { bindSessionCall } from './session-view.js'
 import { Artwork, Icon } from './icons.jsx'
 const { Button } = primitives
 export const kind = (type) =>
@@ -61,7 +62,16 @@ async function load(client) {
     URL.revokeObjectURL(url)
   }
 }
-function ModulePage({ connection, row, visible, feed }) {
+function ScopedPanel({ Panel, view, request, visible, subscribe }) {
+  const context = React.useSyncExternalStore(view.subscribe, view.getSnapshot)
+  const { sessionId, workspaceId } = context
+  const call = React.useMemo(
+    () => bindSessionCall(request, view, sessionId, workspaceId),
+    [request, view, sessionId, workspaceId],
+  )
+  return <Panel {...{ call, visible, subscribe, context }} />
+}
+function ModulePage({ connection, row, visible, feed, hubSessionView }) {
   const { id, localRevision } = row
   const listeners = React.useMemo(() => new Set(), [])
   const subscribe = React.useCallback((listener) => {
@@ -74,12 +84,13 @@ function ModulePage({ connection, row, visible, feed }) {
   const [loaded, set] = React.useState()
   const [error, fail] = React.useState('')
   const request = React.useCallback(
-    async (action, method, args) => {
+    async (action, method, args, context) => {
       const result = await connection.rpc.call('/' + identity.id, action, {
         id,
         localRevision,
         method,
         args,
+        ...(context && { context }),
       })
       if (!result.ok) throw Object.assign(Error(result.error.message), { stale: true })
       return result.value
@@ -112,7 +123,11 @@ function ModulePage({ connection, row, visible, feed }) {
       ) : loaded ? (
         <Boundary>
           {visible && <style>{loaded.css}</style>}
-          <loaded.Panel call={call} visible={visible} subscribe={subscribe} />
+          {loaded.item.capabilities?.context === true ? (
+            <ScopedPanel Panel={loaded.Panel} view={hubSessionView} {...{ request, visible, subscribe }} />
+          ) : (
+            <loaded.Panel call={call} visible={visible} subscribe={subscribe} />
+          )}
         </Boundary>
       ) : (
         <p role="status">正在打开…</p>
@@ -121,7 +136,7 @@ function ModulePage({ connection, row, visible, feed }) {
   )
 }
 
-export function Workspace({ connection, feed, market, active, items, switchTo, back, sync }) {
+export function Workspace({ connection, feed, market, active, items, switchTo, back, sync, hubSessionView }) {
   const [opened, keep] = React.useState([])
   const [problem, warn] = React.useState('')
   const nav = React.useRef()
@@ -217,6 +232,7 @@ export function Workspace({ connection, feed, market, active, items, switchTo, b
           visible={row.id === active}
           connection={connection}
           feed={feed}
+          hubSessionView={hubSessionView}
         />
       ))}
     </div>

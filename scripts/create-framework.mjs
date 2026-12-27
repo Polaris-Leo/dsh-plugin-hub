@@ -25,10 +25,12 @@ const files = [
     'events.js',
     'icons.jsx',
     'index.js',
+    'invocation.js',
     'library.jsx',
     'live.js',
     'module.jsx',
     'runtime.js',
+    'session-view.js',
     'view.js',
     'worker.js',
   ].map((x) => 'framework/' + x),
@@ -44,7 +46,7 @@ const files = [
     'templates/local.jsx',
     'templates/panel.jsx',
   ].map((x) => 'scripts/' + x),
-  ...['authoring', 'hub', 'live', 'view'].map((x) => 'test/' + x + '.test.js'),
+  ...['authoring', 'hub', 'invocation', 'live', 'session-view', 'view'].map((x) => 'test/' + x + '.test.js'),
 ]
 
 async function create() {

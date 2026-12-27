@@ -44,10 +44,11 @@ const context = {
 }
 const dispatch = path ? await mod.activate(context) : await mod.activate()
 if (typeof dispatch !== 'function') throw Error('Invalid service entry')
-parentPort.on('message', async ({ id, method, args }) => {
+parentPort.on('message', async ({ id, method, args, invocation }) => {
   started = true
   try {
-    const value = JSON.parse(JSON.stringify((await dispatch(method, args)) ?? null))
+    const result = invocation === undefined ? dispatch(method, args) : dispatch(method, args, invocation)
+    const value = JSON.parse(JSON.stringify((await result) ?? null))
     parentPort.postMessage({ id, ok: true, value })
   } catch {
     parentPort.postMessage({ id, ok: false })

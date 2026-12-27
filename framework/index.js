@@ -21,6 +21,7 @@ import { Contributions } from './contributions.js'
 import { contributions } from './capabilities.js'
 import { isAgent, hasPanel } from './view.js'
 import { decode, Service } from './runtime.js'
+import { uiInvocation } from './invocation.js'
 
 const idle = new AbortController().signal
 const changed = '市场或安装状态已变化，请刷新并重新确认。'
@@ -252,7 +253,10 @@ export class Hub {
       service && service.hash === r.item.sha256 && typeof input.method === 'string',
       '该服务未运行，请在市场中重新启用。',
     )
-    return service.request(input.method, input.args)
+    const invocation = r.item.capabilities?.context === true
+      ? uiInvocation(this.extensions?.ctx, input.context)
+      : undefined
+    return service.request(input.method, input.args, invocation)
   }
   async change(action, input, signal = idle) {
     const result = await this.mutate(action, input, signal)
