@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 const two = (n) => String(n).padStart(2, '0')
 const local = (d) =>
   d.getFullYear() +
@@ -20,12 +20,21 @@ function fields({ title, due }) {
     throw Error('due')
   return { title: title.trim(), due }
 }
+// Compare the displayed task with the current one without changing the on-disk format.
+function revision({ id, title, due, createdAt, completedAt }) {
+  const fields = JSON.stringify([id, title, due, createdAt, completedAt])
+  return createHash('sha256').update(fields).digest('hex').slice(0, 16)
+}
+const snapshot = (task) => ({ ...task, revision: revision(task) })
+
 export function activate(store) {
   let tasks = store.read() ?? []
   if (!Array.isArray(tasks)) throw Error('Invalid data')
+  const ids = new Set()
   for (const t of tasks) {
     fields(t)
-    if (!t.id || typeof t.id !== 'string') throw Error('Invalid task')
+    if (!t.id || typeof t.id !== 'string' || ids.has(t.id)) throw Error('Invalid task')
+    ids.add(t.id)
   }
   let last, timer
   function schedule(fromClock = false) {
@@ -52,9 +61,11 @@ export function activate(store) {
   // No awaits between validation, durable write and replacing the in-memory list.
   return (method, args = {}) => {
     const now = local(new Date())
-    if (method === 'list') return { today: now.slice(0, 10), tasks }
+    if (method === 'list') return { today: now.slice(0, 10), tasks: tasks.map(snapshot) }
     const index = tasks.findIndex((t) => t.id === args.id)
     if (method !== 'create' && index < 0) throw Error('Missing task')
+    if ((method === 'edit' || method === 'delete') && revision(tasks[index]) !== args.revision)
+      throw Error('Task changed')
     const next = tasks.slice()
     let task = { ...tasks[index] }
     switch (method) {
@@ -64,7 +75,9 @@ export function activate(store) {
         next.unshift(task)
         break
       case 'edit':
-        next[index] = task = { ...task, ...fields(args) }
+        task = { ...task, ...fields(args) }
+        if (task.title === tasks[index].title && task.due === tasks[index].due) return snapshot(task)
+        next[index] = task
         break
       case 'complete':
         next[index] = task = { ...task, completedAt: task.completedAt || now }
@@ -81,6 +94,6 @@ export function activate(store) {
     store.write(next)
     tasks = next
     schedule()
-    return task
+    return method === 'delete' ? { id: task.id, deleted: true } : snapshot(task)
   }
 }
