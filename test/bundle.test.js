@@ -87,7 +87,7 @@ test('原五个模块、单卡片、双向共享、重启、停用、保留数�
   assert.equal(items.length, 6)
   assert.equal(switchable(items).length, 4)
   assert.equal(libraryRows(items, 'hub-todo-weekly')[0].id, 'todo')
-  assert.equal(tools.size, 6)
+  assert.equal(tools.size, 7)
   assert.equal((await env.provider.list()).length, 3)
   const todo = await env.row()
   assert.ok((await env.hub.open(todo)).client)
@@ -95,7 +95,8 @@ test('原五个模块、单卡片、双向共享、重启、停用、保留数�
   assert.equal((await tool('list')).tasks[0].id, id)
   await tool('complete', { id })
   assert.ok((await call('list')).tasks[0].completedAt)
-  await call('reopen', { id })
+  await call('reopen', { id, revision: (await call('list')).tasks[0].revision })
+  assert.equal((await tool('list')).tasks[0].completedAt, null)
   await tool('create', { title: '第二条', due: '2025-01-01T00:00' })
   assert.match(env.hub.running.get('todo').reminder, /1 项/)
   await assert.rejects(tool('create', { title: 'x', due: '2025-02-31T00:00' }))
@@ -105,7 +106,7 @@ test('原五个模块、单卡片、双向共享、重启、停用、保留数�
   assert.equal(tools.size, 1)
   assert.equal((await env.provider.list()).length, 1)
   await assert.rejects(env.hub.open(todo))
-  await env.publish('1.3.0')
+  await env.publish('1.4.0')
   await change('update')
   assert.equal((await env.row()).enabled, false)
   await change('enable')
@@ -130,7 +131,7 @@ test('第二个工具注册失败时撤销部分注册，保留旧版本、服�
   const before = await env.row(),
     old = env.hub.running.get('todo')
   const oldSkill = (await env.provider.list())[0]
-  await env.publish('1.3.0', (d) => {
+  await env.publish('1.4.0', (d) => {
     d.capabilities.tools[1].id = 'search'
   })
   env.conflict = 'hub_todo_search'
@@ -138,7 +139,7 @@ test('第二个工具注册失败时撤销部分注册，保留旧版本、服�
   assert.equal((await env.row()).installed, before.installed)
   assert.equal(env.hub.running.get('todo'), old)
   assert.ok(await env.provider.get(oldSkill))
-  assert.equal(tools.size, 5)
+  assert.equal(tools.size, 6)
   assert.equal((await tool('list')).tasks[0].title, '保留')
   const prev = tools.get('hub_todo_list')
   env.conflict = ''
@@ -148,7 +149,7 @@ test('第二个工具注册失败时撤销部分注册，保留旧版本、服�
   assert.equal(await env.provider.get(oldSkill), undefined)
   await assert.rejects(env.hub.open(before))
   assert.equal((await tool('search')).tasks[0].title, '保留')
-  await env.publish('1.4.0', (d) => {
+  await env.publish('1.5.0', (d) => {
     d.host = 'throw Error()'
   })
   await assert.rejects(change('update'))
@@ -287,6 +288,80 @@ test('工具与页面并发修改同一份快照只允许一次写入', async (t
   const winner = successes[0].value
   assert.deepEqual((await call('list')).tasks, winner.deleted ? [] : [winner])
   assert.deepEqual((await tool('list')).tasks, winner.deleted ? [] : [winner])
+})
+
+test('对话恢复已完成任务，页面收到通知，逾期提醒恢复，重启仍保留同名任务', async (t) => {
+  const env = await setup(t)
+  const { hub, tool, call, change, tools } = env
+  await change('install')
+  assert.ok(tools.has('hub_todo_reopen'))
+  const other = await tool('create', { title: '同名', due: '' })
+  const task = await call('create', { title: '同名', due: '2020-01-02T12:30' })
+  await tool('complete', { id: task.id })
+  const [done] = (await tool('list')).tasks
+  assert.ok(done.completedAt)
+  assert.equal(hub.running.get('todo').reminder, '')
+  const selection = { id: done.id, revision: done.revision }
+  const before = await hub.events.watch()
+  const pending = await tool('reopen', selection)
+  assert.deepEqual(pending, { ...task, revision: pending.revision })
+  assert.notEqual(pending.revision, done.revision)
+  assert.match(hub.running.get('todo').reminder, /1 项/)
+  const update = await hub.events.watch(before.cursor, AbortSignal.timeout(2000))
+  assert.ok(update.changes.some((e) => e.type === 'data' && e.id === 'todo'))
+  assert.deepEqual((await call('list')).tasks, [pending, other])
+  await env.restart()
+  assert.deepEqual((await tool('list')).tasks, [pending, other])
+  await change('disable')
+  assert.equal(tools.has('hub_todo_reopen'), false)
+  await change('enable')
+  assert.ok(tools.has('hub_todo_reopen'))
+})
+
+test('拒绝恢复待完成、缺失、被修改或已被另一端恢复的任务，失败不触发写入', async (t) => {
+  const { change, hub, tool, call } = await setup(t)
+  await change('install')
+  const { id, revision } = await tool('create', { title: '首次', due: '' })
+  await assert.rejects(tool('reopen', { id, revision }))
+  const done = await tool('complete', { id })
+  const changed = await call('edit', { id, revision: done.revision, title: '改名', due: '' })
+  const initial = await hub.events.watch()
+  await assert.rejects(tool('reopen', { id, revision: done.revision }))
+  await assert.rejects(tool('reopen', { id: 'missing', revision: changed.revision }))
+  await assert.rejects(tool('reopen', { id }))
+  await assert.rejects(call('reopen', { id }))
+  assert.equal((await hub.events.watch()).cursor, initial.cursor)
+  assert.deepEqual((await call('list')).tasks, [changed])
+  const current = { id, revision: changed.revision }
+  const results = await Promise.allSettled([tool('reopen', current), call('reopen', current)])
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
+  const after = await hub.events.watch()
+  await assert.rejects(tool('reopen', current))
+  assert.equal((await hub.events.watch()).cursor, after.cursor)
+  assert.equal((await tool('list')).tasks[0].completedAt, null)
+})
+
+test('同一分钟内完成、恢复再完成，重启后仍拒绝上一轮的恢复或删除', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 5, 1, 12).getTime() })
+  let saved = [{ id: 'old', title: '原任务', due: '', createdAt: '2026-05-31T12:00', completedAt: null }]
+  const store = { read: () => saved, write: (next) => { saved = structuredClone(next) }, remind() {} }
+  const todo = activate(store)
+  const [pending] = todo('list').tasks
+  const first = todo('complete', { id: pending.id })
+  const old = { id: first.id, revision: first.revision }
+  const reopened = todo('reopen', old)
+  assert.notEqual(reopened.revision, pending.revision)
+  assert.deepEqual(reopened, { ...pending, revision: reopened.revision })
+  const second = todo('complete', { id: pending.id })
+  assert.equal(second.completedAt, first.completedAt)
+  assert.notEqual(second.revision, first.revision)
+  const restored = activate(store)
+  assert.deepEqual(restored('list').tasks, [second])
+  assert.throws(() => restored('reopen', old))
+  assert.throws(() => restored('delete', old))
+  const failure = activate({ ...store, write() { throw Error('disk full') } })
+  assert.throws(() => failure('reopen', { id: second.id, revision: second.revision }), /disk full/)
+  assert.deepEqual(failure('list').tasks, [second])
 })
 
 test('旧清单无需迁移，写入失败保留快照，拒绝重复 ID', () => {
