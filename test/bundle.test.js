@@ -9,6 +9,10 @@ import { archive, digest, validate } from '../framework/catalog.js'
 import { Contributions } from '../framework/contributions.js'
 import { switchable, libraryRows } from '../framework/view.js'
 import { decode } from '../framework/runtime.js'
+
+const operations = ['create', 'edit', 'complete', 'reopen', 'delete']
+const todoTools = ['hub_todo_list', ...operations.flatMap((op) => ['hub_todo_' + op, 'hub_todo_batch_' + op])]
+
 async function setup(t) {
   const dir = await mkdtemp(join(tmpdir(), 'hub5-'))
   const market = join(dir, 'market')
@@ -65,15 +69,17 @@ async function setup(t) {
   env.call = async (method, args) => env.hub.call({ ...(await env.row()), method, args })
   env.tool = async (id, args = {}) =>
     JSON.parse(await tools.get('hub_todo_' + id).execute(args, { signal: AbortSignal.timeout(2000) }))
-  env.publish = async (version, transform = () => {}) => {
+  env.publish = async (transform = () => {}) => {
     const index = JSON.parse(await readFile(join(market, 'index.json')))
     const item = index.bundles.find((row) => row.id === 'todo')
     const data = JSON.parse(await readFile(join(market, archive(item))))
-    item.version = data.version = version
+    const [major, minor] = item.version.split('.')
+    item.version = data.version = [major, Number(minor) + 1, 0].join('.')
     transform(data)
     item.capabilities = data.capabilities
     const bytes = JSON.stringify(data)
     item.sha256 = digest(bytes)
+    item.bytes = Buffer.byteLength(bytes)
     await writeFile(join(market, archive(item)), bytes)
     await writeFile(join(market, 'index.json'), JSON.stringify(index))
   }
@@ -87,7 +93,7 @@ test('原五个模块、单卡片、双向共享、重启、停用、保留数�
   assert.equal(items.length, 6)
   assert.equal(switchable(items).length, 4)
   assert.equal(libraryRows(items, 'hub-todo-weekly')[0].id, 'todo')
-  assert.equal(tools.size, 7)
+  assert.deepEqual(new Set(tools.keys()), new Set([...todoTools, 'hub_text_metrics']))
   assert.equal((await env.provider.list()).length, 3)
   const todo = await env.row()
   assert.ok((await env.hub.open(todo)).client)
@@ -106,7 +112,7 @@ test('原五个模块、单卡片、双向共享、重启、停用、保留数�
   assert.equal(tools.size, 1)
   assert.equal((await env.provider.list()).length, 1)
   await assert.rejects(env.hub.open(todo))
-  await env.publish('1.4.0')
+  await env.publish()
   await change('update')
   assert.equal((await env.row()).enabled, false)
   await change('enable')
@@ -131,7 +137,7 @@ test('第二个工具注册失败时撤销部分注册，保留旧版本、服�
   const before = await env.row(),
     old = env.hub.running.get('todo')
   const oldSkill = (await env.provider.list())[0]
-  await env.publish('1.4.0', (d) => {
+  await env.publish((d) => {
     d.capabilities.tools[1].id = 'search'
   })
   env.conflict = 'hub_todo_search'
@@ -139,7 +145,7 @@ test('第二个工具注册失败时撤销部分注册，保留旧版本、服�
   assert.equal((await env.row()).installed, before.installed)
   assert.equal(env.hub.running.get('todo'), old)
   assert.ok(await env.provider.get(oldSkill))
-  assert.equal(tools.size, 6)
+  assert.deepEqual(new Set(tools.keys()), new Set(todoTools))
   assert.equal((await tool('list')).tasks[0].title, '保留')
   const prev = tools.get('hub_todo_list')
   env.conflict = ''
@@ -149,7 +155,7 @@ test('第二个工具注册失败时撤销部分注册，保留旧版本、服�
   assert.equal(await env.provider.get(oldSkill), undefined)
   await assert.rejects(env.hub.open(before))
   assert.equal((await tool('search')).tasks[0].title, '保留')
-  await env.publish('1.5.0', (d) => {
+  await env.publish((d) => {
     d.host = 'throw Error()'
   })
   await assert.rejects(change('update'))
@@ -157,7 +163,7 @@ test('第二个工具注册失败时撤销部分注册，保留旧版本、服�
 })
 test('无页面组合包支持独立 Worker 和多技能，拒绝空包、同名与清单不符', async (t) => {
   const env = await setup(t)
-  await env.publish('1.1.0', (d) => {
+  await env.publish((d) => {
     d.client = d.css = d.host = ''
     const c = d.capabilities
     c.ui = c.service = false
@@ -339,6 +345,82 @@ test('拒绝恢复待完成、缺失、被修改或已被另一端恢复的任�
   await assert.rejects(tool('reopen', current))
   assert.equal((await hub.events.watch()).cursor, after.cursor)
   assert.equal((await tool('list')).tasks[0].completedAt, null)
+})
+
+test('对话批量工具共享页面清单，每批只发一次数据通知，恢复后重启和卸载', async (t) => {
+  const env = await setup(t)
+  const { change, call, tools, tool } = env
+  await change('install')
+  for (const op of operations) {
+    const name = 'hub_todo_batch_' + op
+    assert.ok(tools.has(name), name)
+    assert.deepEqual(tools.get(name).parameters, {
+      type: 'object',
+      properties: { items_json: { type: 'string' } },
+      required: ['items_json'],
+      additionalProperties: false,
+    })
+  }
+  const other = await call('create', { title: '同名', due: '' })
+  const target = ({ id, revision }) => ({ id, revision })
+  const batch = async (op, rows, reminder) => {
+    const { events, running } = env.hub
+    const { localRevision } = await env.row()
+    const { cursor } = await events.watch()
+    const { count, results } = await tool('batch_' + op, { items_json: JSON.stringify(rows) })
+    assert.equal(count, rows.length)
+    assert.equal(results.length, count)
+    if (op !== 'create') assert.deepEqual(results.map((r) => r.id), rows.map((r) => r.id))
+    const { changes } = await events.watch(cursor, AbortSignal.timeout(2000))
+    assert.deepEqual(changes.filter((e) => e.type === 'data'), [{ type: 'data', id: 'todo', localRevision }])
+    assert.equal(changes.filter((e) => e.type === 'reminders').length, op === 'create' ? 0 : 1)
+    assert.equal(running.get('todo').reminder, reminder)
+    assert.deepEqual((await call('list')).tasks, op === 'delete' ? [other] : [...results, other])
+    return results
+  }
+  const created = await batch('create', [{ title: '同名', due: '' }, { title: '第二项', due: '' }], '')
+  assert.deepEqual(created.map((r) => r.title), ['同名', '第二项'])
+  const due = '2020-01-01T09:00'
+  const edits = created.map((r) => ({ ...target(r), title: r.title + '修改', due }))
+  const edited = await batch('edit', edits, '有 2 项待办已到期。')
+  assert.deepEqual(edited.map((r) => r.title), ['同名修改', '第二项修改'])
+  const done = await batch('complete', edited.map(target), '')
+  assert.ok(done.every((r) => r.completedAt))
+  const pending = await batch('reopen', done.map(target), '有 2 项待办已到期。')
+  assert.ok(pending.every((r, i) => r.completedAt === null && r.due === due && r.revision !== edited[i].revision))
+  await env.restart()
+  assert.deepEqual((await tool('list')).tasks, [...pending, other])
+  const deleted = await batch('delete', pending.map(target).reverse(), '')
+  assert.deepEqual(deleted, pending.map(({ id }) => ({ id, deleted: true })).reverse())
+  const previous = tools.get('hub_todo_batch_create')
+  await change('remove')
+  assert.equal(tools.size, 0)
+  assert.deepEqual(await env.provider.list(), [])
+  await change('install')
+  const args = { items_json: '[{"title":"旧入口","due":""}]' }
+  await assert.rejects(previous.execute(args, { signal: AbortSignal.timeout(2000) }), /工具已停用/)
+  assert.deepEqual((await tool('list')).tasks, [other])
+})
+
+test('页面刚修改批次末项时整批拒绝，首项、持久化、提醒和事件保持不变', async (t) => {
+  const { change, call, tool, hub } = await setup(t)
+  await change('install')
+  const older = await call('create', { title: '同名', due: '2020-01-01T09:00' })
+  const newer = await call('create', { title: '同名', due: '' })
+  const rows = [older, newer].map(({ id, revision }) => ({ id, revision }))
+  const updated = await call('edit', { ...rows[1], title: '页面更新', due: '' })
+  const before = await hub.events.watch()
+  const saved = await readFile(hub.storage('todo'))
+  const request = { items_json: JSON.stringify(rows) }
+  await assert.rejects(tool('batch_delete', request), /后台调用失败/)
+  await assert.rejects(tool('batch_complete', request), /后台调用失败/)
+  await assert.rejects(tool('batch_create', { items_json: [] }), /工具参数不匹配/)
+  const extra = { items_json: '[{"title":"意外","due":""}]', extra: true }
+  await assert.rejects(tool('batch_create', extra), /工具参数不匹配/)
+  assert.deepEqual((await tool('list')).tasks, [updated, older])
+  assert.deepEqual(await readFile(hub.storage('todo')), saved)
+  assert.match(hub.running.get('todo').reminder, /1 项/)
+  assert.equal((await hub.events.watch()).cursor, before.cursor)
 })
 
 test('同一分钟内完成、恢复再完成，重启后仍拒绝上一轮的恢复或删除', (t) => {
