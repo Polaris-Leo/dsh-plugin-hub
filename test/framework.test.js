@@ -30,6 +30,8 @@ test('空框架可独立构建，原版名称、数据和六个业务模块不�
   assert.equal(pkg.name, 'dsh-reading-hub')
   assert.equal(pkg.private, true)
   assert.deepEqual(pkg.hub, {})
+  assert.equal(pkg.engines.dsh, '>=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0')
+  assert.deepEqual((await json('package-lock.json')).packages[''].engines, pkg.engines)
   assert.equal((await json('package-lock.json')).packages[''].name, pkg.name)
   assert.deepEqual(await readdir(join(dir, 'plugins')), ['.gitkeep'])
   assert.deepEqual(await readdir(join(dir, 'market')), ['index.json'])
