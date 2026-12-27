@@ -87,7 +87,7 @@ test('原五个模块、单卡片、双向共享、重启、停用、保留数�
   assert.equal(items.length, 6)
   assert.equal(switchable(items).length, 4)
   assert.equal(libraryRows(items, 'hub-todo-weekly')[0].id, 'todo')
-  assert.equal(tools.size, 4)
+  assert.equal(tools.size, 6)
   assert.equal((await env.provider.list()).length, 3)
   const todo = await env.row()
   assert.ok((await env.hub.open(todo)).client)
@@ -105,7 +105,7 @@ test('原五个模块、单卡片、双向共享、重启、停用、保留数�
   assert.equal(tools.size, 1)
   assert.equal((await env.provider.list()).length, 1)
   await assert.rejects(env.hub.open(todo))
-  await env.publish('1.2.0')
+  await env.publish('1.3.0')
   await change('update')
   assert.equal((await env.row()).enabled, false)
   await change('enable')
@@ -130,7 +130,7 @@ test('第二个工具注册失败时撤销部分注册，保留旧版本、服�
   const before = await env.row(),
     old = env.hub.running.get('todo')
   const oldSkill = (await env.provider.list())[0]
-  await env.publish('1.2.0', (d) => {
+  await env.publish('1.3.0', (d) => {
     d.capabilities.tools[1].id = 'search'
   })
   env.conflict = 'hub_todo_search'
@@ -138,7 +138,7 @@ test('第二个工具注册失败时撤销部分注册，保留旧版本、服�
   assert.equal((await env.row()).installed, before.installed)
   assert.equal(env.hub.running.get('todo'), old)
   assert.ok(await env.provider.get(oldSkill))
-  assert.equal(tools.size, 3)
+  assert.equal(tools.size, 5)
   assert.equal((await tool('list')).tasks[0].title, '保留')
   const prev = tools.get('hub_todo_list')
   env.conflict = ''
@@ -148,7 +148,7 @@ test('第二个工具注册失败时撤销部分注册，保留旧版本、服�
   assert.equal(await env.provider.get(oldSkill), undefined)
   await assert.rejects(env.hub.open(before))
   assert.equal((await tool('search')).tasks[0].title, '保留')
-  await env.publish('1.3.0', (d) => {
+  await env.publish('1.4.0', (d) => {
     d.host = 'throw Error()'
   })
   await assert.rejects(change('update'))
@@ -206,6 +206,111 @@ test('写入唤醒订阅者，读操作、校验失败和旧服务均不触发�
   assert.equal((await watch()).cursor, disabled.cursor)
   await change('enable')
   assert.equal((await tool('list')).tasks.length, 1)
+})
+
+test('对话按 ID 修改、删除同名任务，通知页面且保留完成时间和其他任务', async (t) => {
+  const env = await setup(t)
+  const { change, tool, tools, call, restart } = env
+  await change('install')
+  assert.ok(tools.has('hub_todo_edit') && tools.has('hub_todo_delete'))
+  const other = await tool('create', { title: '同名', due: '' })
+  const created = await call('create', { title: '同名', due: '2024-01-01T10:30' })
+  await tool('complete', { id: created.id })
+  const [before] = (await tool('list')).tasks
+  const { id, revision } = before
+  assert.ok(revision && revision !== created.revision)
+  const watch = (cursor) => env.hub.events.watch(cursor, AbortSignal.timeout(2000))
+  const initial = await watch()
+  const edited = await tool('edit', { id, revision, title: ' 已修改 ', due: before.due })
+  assert.deepEqual(edited, { ...before, title: '已修改', revision: edited.revision })
+  assert.notEqual(edited.revision, revision)
+  const update = await watch(initial.cursor)
+  assert.ok(update.changes.some((e) => e.type === 'data' && e.id === 'todo'))
+  assert.deepEqual((await call('list')).tasks, [edited, other])
+  const cleared = await tool('edit', { id, revision: edited.revision, title: edited.title, due: '' })
+  assert.equal(cleared.due, '')
+  assert.equal(cleared.completedAt, before.completedAt)
+  await restart()
+  assert.deepEqual((await call('list')).tasks, [cleared, other])
+  const start = await watch()
+  const selection = { id, revision: cleared.revision }
+  assert.deepEqual(await tool('delete', selection), { id, deleted: true })
+  const removed = await watch(start.cursor)
+  assert.deepEqual(removed.changes, update.changes)
+  await assert.rejects(tool('delete', selection))
+  await restart()
+  assert.deepEqual((await tool('list')).tasks, [other])
+})
+
+test('页面和对话交错时拒绝陈旧的编辑和删除，错误参数不写入也不通知', async (t) => {
+  const { hub, change, tool, call } = await setup(t)
+  await change('install')
+  const { id, revision } = await tool('create', { title: '原文', due: '' })
+  const snapshot = { id, revision }
+  const args = { ...snapshot, title: '新标题', due: '2025-01-01T12:00' }
+  const current = await call('edit', args)
+  assert.match(hub.running.get('todo').reminder, /1 项/)
+  const initial = await hub.events.watch()
+  await assert.rejects(tool('edit', { ...args, title: '覆盖' }))
+  await assert.rejects(tool('delete', snapshot))
+  await assert.rejects(call('delete', { id }))
+  await assert.rejects(call('edit', { ...args, revision: '' }))
+  const valid = { ...args, revision: current.revision }
+  assert.deepEqual(await tool('edit', valid), current)
+  await assert.rejects(tool('edit', { ...valid, title: ' ' }))
+  await assert.rejects(tool('edit', { ...valid, due: '2025-02-29T00:00' }))
+  await assert.rejects(tool('delete', { ...snapshot, id: 'missing' }))
+  await assert.rejects(tool('delete', { id }))
+  await assert.rejects(tool('delete', valid))
+  assert.deepEqual((await tool('list')).tasks, [current])
+  assert.equal((await hub.events.watch()).cursor, initial.cursor)
+  const latest = await tool('edit', { ...valid, due: '' })
+  assert.equal(hub.running.get('todo').reminder, '')
+  await assert.rejects(call('edit', valid))
+  await assert.rejects(call('delete', { id, revision: current.revision }))
+  await call('delete', { id, revision: latest.revision })
+  assert.deepEqual((await tool('list')).tasks, [])
+})
+
+test('工具与页面并发修改同一份快照只允许一次写入', async (t) => {
+  const { change, call, tool } = await setup(t)
+  await change('install')
+  const { id, revision } = await tool('create', { title: '同一条', due: '' })
+  const edit = { id, revision, title: '新标题', due: '' }
+  const results = await Promise.allSettled([
+    call('edit', edit),
+    tool('edit', { ...edit, title: '其他标题' }),
+    tool('delete', { id, revision }),
+  ])
+  const successes = results.filter((x) => x.status === 'fulfilled')
+  assert.equal(successes.length, 1)
+  const winner = successes[0].value
+  assert.deepEqual((await call('list')).tasks, winner.deleted ? [] : [winner])
+  assert.deepEqual((await tool('list')).tasks, winner.deleted ? [] : [winner])
+})
+
+test('旧清单无需迁移，写入失败保留快照，拒绝重复 ID', () => {
+  const task = { id: 'old', title: '历史任务', due: '', createdAt: '2026-01-01T00:00', completedAt: null }
+  const saved = [task]
+  let writes = 0
+  const todo = activate({
+    read: () => saved,
+    remind() {},
+    write(next) {
+      assert.ok(next.every((t) => !Object.hasOwn(t, 'revision')))
+      writes++
+      throw Error('disk full')
+    },
+  })
+  const before = todo('list')
+  const { id, revision } = before.tasks[0]
+  assert.ok(revision)
+  assert.equal(writes, 0)
+  assert.throws(() => todo('edit', { id, revision, title: '变更', due: '' }), /disk full/)
+  assert.throws(() => todo('delete', { id, revision }), /disk full/)
+  assert.equal(writes, 2)
+  assert.deepEqual(todo('list'), before)
+  assert.throws(() => activate({ read: () => [task, task], remind() {} }), /Invalid task/)
 })
 
 test('按截止时刻通知，完成后取消未触发的提醒', (t) => {

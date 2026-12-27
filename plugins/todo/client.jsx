@@ -33,8 +33,8 @@ export default function create(React, { Button, Input }) {
     const [tasks, set] = useState(null),
       [title, write] = useState(''),
       [due, schedule] = useState('')
-    const [editing, edit] = useState(''),
-      [confirm, ask] = useState(''),
+    const [editing, edit] = useState(null),
+      [confirm, ask] = useState(null),
       [busy, lock] = useState(false)
     const [filter, select] = useState(0),
       [day, calendar] = useState(''),
@@ -48,6 +48,7 @@ export default function create(React, { Button, Input }) {
         const data = await call('list')
         if (id !== seq.current) return
         set(data.tasks)
+        ask((prev) => prev && data.tasks.some((t) => t.id === prev.id && t.revision === prev.revision) ? prev : null)
         failRead('')
       } catch {
         if (id === seq.current) failRead('读取失败，请检查后台服务后重试。')
@@ -55,7 +56,7 @@ export default function create(React, { Button, Input }) {
     }
     useEffect(() => {
       if (!visible) {
-        ask('')
+        ask(null)
         return
       }
       if (busy) return
@@ -71,11 +72,22 @@ export default function create(React, { Button, Input }) {
         unsubscribe?.()
       }
     }, [visible, busy, call, subscribe])
+    const current = editing && tasks?.find((t) => t.id === editing.id)
+    const conflict = editing && current?.revision !== editing.revision
+    function begin(task) {
+      ask(null)
+      fail('')
+      edit({ id: task.id, revision: task.revision })
+      write(task.title)
+      schedule(task.due)
+      form.current.querySelector('input').focus()
+    }
     function reset() {
-      edit('')
+      edit(null)
       schedule('')
       write('')
-      ask('')
+      ask(null)
+      fail('')
     }
     async function change(method, args) {
       if (busy) return
@@ -90,8 +102,7 @@ export default function create(React, { Button, Input }) {
           calendar('')
         }
         if (method === 'delete') {
-          ask('')
-          if (editing === args.id) reset()
+          ask(null)
         }
       } catch {
         fail('未能保存。请检查标题、时间和本地存储，或刷新清单后重试。')
@@ -124,7 +135,7 @@ export default function create(React, { Button, Input }) {
           ref={form}
           onSubmit={(e) => {
             e.preventDefault()
-            if (title.trim()) change(editing ? 'edit' : 'create', { id: editing, title, due })
+            if (title.trim() && !conflict) change(editing ? 'edit' : 'create', { ...editing, title, due })
           }}
         >
           <div className="td-title">
@@ -156,14 +167,30 @@ export default function create(React, { Button, Input }) {
             type="submit"
             variant="primary"
             icon={<Glyph kind={editing ? 'check' : 'add'} />}
-            disabled={busy || !title.trim()}
+            disabled={busy || !!conflict || !title.trim()}
           >
             {editing ? '保存' : '添加'}
           </Button>
         </form>
-        {(error || readError) && (
+        {conflict && (
+          <div className="td-conflict" role="status">
+            <span>
+              {current ? '这条待办已在别处修改。' : '这条待办已在别处删除。'}
+              已保留你的草稿，暂时无法保存到原任务。
+            </span>
+            {current && (
+              <Button size="sm" disabled={busy} onClick={() => begin(current)}>
+                放弃草稿并载入最新内容
+              </Button>
+            )}
+            <Button size="sm" disabled={busy} onClick={() => { edit(null); fail('') }}>
+              转为新建草稿
+            </Button>
+          </div>
+        )}
+        {((error && !conflict) || readError) && (
           <div role="alert">
-            {error || readError}
+            {readError || error}
             <Button
               size="sm"
               disabled={busy}
@@ -184,7 +211,7 @@ export default function create(React, { Button, Input }) {
                 aria-pressed={filter === i}
                 onClick={() => {
                   select(i)
-                  ask('')
+                  ask(null)
                 }}
               >
                 {m}
@@ -199,7 +226,7 @@ export default function create(React, { Button, Input }) {
               value={day}
               onChange={(e) => {
                 calendar(e.target.value)
-                ask('')
+                ask(null)
               }}
             />
           </label>
@@ -240,9 +267,9 @@ export default function create(React, { Button, Input }) {
                     role="checkbox"
                     aria-checked={!!t.completedAt}
                     aria-label={t.title}
-                    disabled={busy}
+                    disabled={busy || editing?.id === t.id}
                     onClick={() => {
-                      ask('')
+                      ask(null)
                       change(t.completedAt ? 'reopen' : 'complete', { id: t.id })
                     }}
                   >
@@ -259,13 +286,13 @@ export default function create(React, { Button, Input }) {
                       </time>
                     )}
                   </div>
-                  {confirm === t.id ? (
+                  {confirm?.id === t.id && confirm.revision === t.revision ? (
                     <>
-                      <button onClick={() => ask('')}>取消</button>
+                      <button onClick={() => ask(null)}>取消</button>
                       <button
                         className="td-late"
                         disabled={busy}
-                        onClick={() => change('delete', { id: t.id })}
+                        onClick={() => change('delete', confirm)}
                       >
                         确认删除
                       </button>
@@ -276,21 +303,15 @@ export default function create(React, { Button, Input }) {
                         aria-label={'编辑 ' + t.title}
                         title="编辑"
                         disabled={busy || !!editing || !!title || !!due}
-                        onClick={() => {
-                          ask('')
-                          edit(t.id)
-                          write(t.title)
-                          schedule(t.due)
-                          form.current.querySelector('input').focus()
-                        }}
+                        onClick={() => begin(t)}
                       >
                         <Glyph kind="edit" />
                       </button>
                       <button
                         aria-label={'删除 ' + t.title}
                         title="删除"
-                        disabled={busy}
-                        onClick={() => ask(t.id)}
+                        disabled={busy || editing?.id === t.id}
+                        onClick={() => ask({ id: t.id, revision: t.revision })}
                       >
                         <Glyph kind="delete" />
                       </button>
@@ -304,8 +325,15 @@ export default function create(React, { Button, Input }) {
         <details>
           <summary>在 DSH 对话中使用</summary>
           <p>
-            试着说「请用 hub_todo_create 添加一项待办，整理读书笔记，无截止时间」。也可以用 hub_todo_list
-            查询，或用 hub_todo_complete 完成任务。
+            可以直接说「添加一条待办，整理读书笔记」「把整理读书笔记改到明天上午十点」
+            或「把整理读书笔记标为完成」。
+          </p>
+          <p>
+            改名和调整期限用 hub_todo_edit。明确说「删除待办『整理读书笔记』」会调用
+            hub_todo_delete 永久删除该项。重名时请说明截止时间等区别。
+          </p>
+          <p>
+            创建、查询和完成任务分别使用 hub_todo_create、hub_todo_list 和 hub_todo_complete。
           </p>
           <p>
             输入 /hub-todo-daily-plan 规划今天，或输入 /hub-todo-weekly
