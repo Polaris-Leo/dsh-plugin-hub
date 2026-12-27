@@ -1,3 +1,4 @@
+import identity from './identity.json' with { type: 'json' }
 import { mkdir, open, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -40,7 +41,7 @@ export class Hub {
   closed = false
   constructor(dir, local, defaultRepo) {
     this.defaultRepo = defaultRepo
-    this.dir = resolve(dir, 'plugin-hub')
+    this.dir = resolve(dir, identity.dataDir)
     this.modules = join(this.dir, 'modules')
     this.local = local ? resolve(local) : undefined
     this.config = join(this.dir, 'repository')
@@ -373,7 +374,7 @@ export const inject = ['profileContext', 'tools', 'skills']
 export function apply(ctx) {
   const hub = new Hub(
     ctx.profileContext.dir,
-    process.env.DSH_HUB_DIR || (pkg.private && pkg.hub?.localDir),
+    process.env[identity.sourceEnv] || (pkg.private && pkg.hub?.localDir),
     pkg.hub?.repository,
   )
   hub.extensions = new Contributions(ctx)
@@ -382,7 +383,7 @@ export function apply(ctx) {
   ctx.inject(['connection', 'webServer', 'settings'], (child) => {
     const web = child.extend({ webServer: child.get('webServer') })
     const handle = endpoint(hub, () => web.settings.writable === true)
-    web.get('connection').rpc.handle('/polaris-plugin-hub', async (...args) => {
+    web.get('connection').rpc.handle('/' + identity.id, async (...args) => {
       await ready
       return handle(...args)
     })
@@ -417,7 +418,7 @@ export function endpoint(hub, writable) {
       if (action === 'open' || action === 'call') return { ok: true, value: await hub[action](input) }
       return { ok: true, value: await hub.change(action, input, signal) }
     } catch (e) {
-      return { ok: false, error: { code: 'plugin-hub/rejected', message: message(e), details: {} } }
+      return { ok: false, error: { code: identity.dataDir + '/rejected', message: message(e), details: {} } }
     }
   }
 }

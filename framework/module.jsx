@@ -1,3 +1,4 @@
+import identity from './identity.json' with { type: 'json' }
 import * as React from 'react'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
 import { switchable, retained } from './view.js'
@@ -74,7 +75,7 @@ function ModulePage({ connection, row, visible, feed }) {
   const [error, fail] = React.useState('')
   const request = React.useCallback(
     async (action, method, args) => {
-      const result = await connection.rpc.call('/polaris-plugin-hub', action, {
+      const result = await connection.rpc.call('/' + identity.id, action, {
         id,
         localRevision,
         method,
@@ -148,7 +149,7 @@ export function Workspace({ connection, feed, market, active, items, switchTo, b
     async function refresh() {
       const request = ++latest
       try {
-        const result = await connection.rpc.call('/polaris-plugin-hub', 'library', {})
+        const result = await connection.rpc.call('/' + identity.id, 'library', {})
         if (request !== latest) return
         if (!result.ok || !result.value.writable) {
           sync([])

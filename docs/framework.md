@@ -1,6 +1,8 @@
-# 子插件中心框架维护规范 · v0.6.0
+# 子插件中心框架维护规范 · v0.7.0
 
 DSH 只安装 `@nakiripolaris/dsh-plugin-hub` 一个组合包。框架初装为空，每个子模块以一个 ID、一个版本、一份归档和一条本地记录为单位安装与管理。添加模块请按[子模块接入规范](modules.md)操作。只有修改宿主对接、市场格式或运行时行为时，才需要改动下列框架代码。
+
+框架的标签、技能提供者、RPC、调用前缀、数据目录和本地市场变量统一从 [identity.json](../framework/identity.json) 读取。包名与 Cordis 行还需分别核对 package.json 和 patch。
 
 ## 从哪一层改起
 
@@ -15,7 +17,7 @@ DSH 只安装 `@nakiripolaris/dsh-plugin-hub` 一个组合包。框架初装为�
 
 ## 两条构建路径
 
-- **构建框架包**用 `npm run build`。[build.mjs](../scripts/build.mjs) 把客户端和样式编入 `lib/client.js`，复用宿主的 React 与 UI 组件。`npm pack` 会触发构建。核对归档包含 `framework/*.js`、`lib/client.js`、`cordis.patch.yml` 和包元数据，排除 `plugins/` 与 `market/`。
+- **构建框架包**用 `npm run build`。[build.mjs](../scripts/build.mjs) 把客户端和样式编入 `lib/client.js`，复用宿主的 React 与 UI 组件。`npm pack` 会触发构建。核对归档包含 `framework/*.js`、`framework/identity.json`、`lib/client.js`、`cordis.patch.yml` 和包元数据，排除 `plugins/` 与 `market/`。
 - **生成子模块市场**用 `npm run market`。构建器扫描 `plugins/` 下非隐藏子目录，由 [manifest.mjs](../scripts/manifest.mjs) 校验并转换源清单，用 esbuild 将浏览器和 Node 入口分别打成 ES2022 ESM，解码归档后检查跨包调用名冲突。先写临时目录，逐个替换归档，最后替换 `market/index.json`。维护市场时一起提交模块源码、目录和引用的归档。无需逐个发布 npm 包。
 
 `npm run module:check` 在内存中走同一构建与校验流程，不写入市场，也不比较磁盘上已有的市场文件。它能发现打包和声明错误，服务启动、UI 渲染和宿主注册仍需单独验证。
@@ -98,5 +100,5 @@ DSH 只安装 `@nakiripolaris/dsh-plugin-hub` 一个组合包。框架初装为�
 
 - [ ] 运行 `npm run market`、`npm test`、`npm pack --dry-run --json`，核对归档边界。重点检查[安装和权限](../test/hub.test.js)、[组合包和失败恢复](../test/bundle.test.js)、[页面状态](../test/view.test.js)。
 - [ ] 用 `npm run demo` 在临时 Web 配置从标签页和包详情分别进入。初装为空，安装模块后原生列表只增加框架。切换、返回、置顶应保留输入。返回后检查焦点是否回到对应卡片，停用后确认旧页面失效。
-- [ ] 预热已有会话的技能菜单。安装待办事项，在页面创建任务，用 `hub_todo_list` 查看并用 `hub_todo_complete` 完成，再用 `hub_todo_create` 反向验证。核对两条技能的正文和来源，逐次停用、启用、更新、卸载后复查工具执行和菜单。
+- [ ] 预热已有会话的技能菜单。用组合模块从页面写入，调用查询工具核对结果。若提供写工具，再反向验证页面更新。核对技能的正文和来源，逐次停用、启用、更新、卸载后复查工具执行和菜单。
 - [ ] 覆盖错误摘要、过期修订、并发变更、只读和非所有者请求。模拟候选启动失败和第二个工具注册失败，确认旧版仍可用。另测停用更新、保留数据重装、显式清除。演示退出时会清理配置，离线重启测试要另用可跨重启保留的隔离配置。

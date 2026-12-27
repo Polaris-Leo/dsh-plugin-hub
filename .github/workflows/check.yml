@@ -28,3 +28,15 @@ jobs:
           test -z "$(git ls-files --others --exclude-standard -- market)"
       - run: npm test
       - run: npm pack --dry-run
+      - name: Verify an independent framework and its first module
+        run: |
+          npm run framework:new -- reading --title 阅读中心 --out "$RUNNER_TEMP/dsh-reading-hub"
+          cd "$RUNNER_TEMP/dsh-reading-hub"
+          npm ci
+          npm run module:check
+          npm test
+          npm run module:new -- reading-count --title 阅读计数 --with ui,service,tools,skills
+          npm run module:check
+          npm run market
+          npm test
+          npm pack --dry-run

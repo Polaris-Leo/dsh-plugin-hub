@@ -1,3 +1,4 @@
+import identity from './identity.json' with { type: 'json' }
 // Browser side. A view can only subscribe to the revision that opened it.
 export function dataKey(id, localRevision) {
   return 'data/' + id + '/' + localRevision
@@ -48,7 +49,7 @@ export class Feed {
       try {
         while (!signal.aborted) {
           // Wait for a commit. No timer or data reads while the hub is idle.
-          const response = await connection.rpc.call('/polaris-plugin-hub', 'watch', { cursor }, signal)
+          const response = await connection.rpc.call('/' + identity.id, 'watch', { cursor }, signal)
           if (signal.aborted) return
           if (!response.ok || !response.value?.cursor || cursor === response.value.cursor) {
             throw Error('Cannot subscribe')

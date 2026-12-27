@@ -1,3 +1,4 @@
+import identity from '../framework/identity.json' with { type: 'json' }
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -74,10 +75,13 @@ test('脚手架覆盖 15 种组合，预检无落盘，实际打包与预检一�
     const active = items.find((x) => x.id === 'sample-15')
     assert.equal((await hub.call({ ...active, method: 'run' })).count, 1)
     const exec = { signal: AbortSignal.timeout(5000) }
-    assert.equal(await tools.get('hub_sample_15_read').execute({}, exec), '{"count":1}')
-    assert.equal(await tools.get('hub_sample_4_count').execute({ text: 'A🌙' }, exec), '{"count":2}')
-    const skill = (await skills.list()).find((x) => x.name === 'hub-sample-15-summary')
-    assert.match((await skills.get(skill)).content, /hub_sample_15_read/)
+    assert.equal(await tools.get(identity.prefix + '_sample_15_read').execute({}, exec), '{"count":1}')
+    assert.equal(
+      await tools.get(identity.prefix + '_sample_4_count').execute({ text: 'A🌙' }, exec),
+      '{"count":2}',
+    )
+    const skill = (await skills.list()).find((x) => x.name === identity.prefix + '-sample-15-summary')
+    assert.ok((await skills.get(skill)).content.includes(identity.prefix + '_sample_15_read'))
   } finally {
     await hub.dispose()
   }
@@ -136,7 +140,7 @@ test('拒绝重复目录、路径穿越、未知能力、无效声明和跨包�
     }),
   )
   await writeFile(join(dir, 'host.js'), 'export function activate(){return ()=>42}')
-  assert.match(check(false).error, /hub_notes_read/)
+  assert.ok(check(false).error.includes(identity.prefix + '_notes_read'))
 })
 
 test('文档中的源码清单及独立工具片段与当前约束一致', async () => {

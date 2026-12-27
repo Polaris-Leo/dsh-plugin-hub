@@ -1,3 +1,4 @@
+import identity from '../framework/identity.json' with { type: 'json' }
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -11,7 +12,7 @@ try {
     ...process.env,
     DSH_HOME: join(stage, 'home'),
     DSH_TELEMETRY_DISABLED: '1',
-    DSH_HUB_DIR: resolve('.'),
+    [identity.sourceEnv]: resolve('.'),
   }
   const filename = execFileSync(
     process.execPath,
@@ -27,7 +28,7 @@ try {
     env,
     stdio: 'inherit',
   })
-  console.log('临时 Web 配置已就绪。在「插件 → 子插件中心」中试用，按 Ctrl+C 退出。')
+  console.log('临时 Web 配置已就绪。在「插件 → ' + identity.title + '」中试用，按 Ctrl+C 退出。')
   // Wait for the foreground CLI to finish before deleting the disposable profile.
   process.on('SIGINT', () => {})
   const child = spawnSync(bin, ['--profile', 'web', '--host', '127.0.0.1', '--port', '0'], {

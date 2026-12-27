@@ -1,3 +1,4 @@
+import identity from './identity.json' with { type: 'json' }
 import { check } from './check.js'
 import { entryName } from './view.js'
 
@@ -32,7 +33,7 @@ export function capabilities(id, c) {
           typeof x.id === 'string' &&
           identifier.test(x.id) &&
           !seen.has(x.id) &&
-          id.length + x.id.length <= 59,
+          identity.prefix.length + id.length + x.id.length + 2 <= 64,
         '工具或技能名称无效或重复。',
       )
       seen.add(x.id)
