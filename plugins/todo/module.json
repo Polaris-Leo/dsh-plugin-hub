@@ -1,10 +1,10 @@
 {
   "id": "todo",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "title": "待办事项",
   "icon": "todo",
   "description": "按当前对话、当前工作区或全部任务管理待办。支持批量操作、规划队列、交付验收、今日计划与周报。",
-  "notes": "子插件中心 v0.8.0。新增紧凑布局、状态统计与日期快筛。支持单条或多选移到队首、队尾及指定位置，对话可调用 hub_todo_reorder。可在原范围内撤销最近一次排序。",
+  "notes": "适配 DSH 工具延迟加载。任务规划在排序前按需加载清单和排序工具，今日计划与周报只加载清单。保留 v1.7.0 的紧凑布局、筛选、多选排序与撤销。",
   "capabilities": {
     "ui": {"entry": "client.jsx", "css": "client.css"},
     "service": {"entry": "host.js", "context": true},
@@ -128,7 +128,7 @@
       },
       {
         "id": "plan",
-        "description": "先确认范围和计划，再按需将目标拆为待办，逐项领取并交付给用户验收。",
+        "description": "调整已有待办顺序，或将目标拆为待办，经确认后逐项领取并交付给用户验收。",
         "entry": "skills/plan/SKILL.md"
       }
     ]
