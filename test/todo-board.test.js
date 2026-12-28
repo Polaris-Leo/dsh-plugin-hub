@@ -51,7 +51,9 @@ test('跨行拖放按可见队列调整，一次保存，隐藏项与失效请�
   )
   assert.throws(() => call('sort', args))
   const rows = view().tasks
-  assert.throws(() => call('sort', { ...ref(rows[0]), index: 2, queue: [ref(rows[0]), ref(a), ref(rows[2])] }))
+  assert.throws(() =>
+    call('sort', { ...ref(rows[0]), index: 2, queue: [ref(rows[0]), ref(a), ref(rows[2])] }),
+  )
   assert.deepEqual(view().tasks, rows)
 })
 test('批量移动必须同范围、最新修订且全部成功', () => {
@@ -129,4 +131,103 @@ test('跨年快捷日期、工作状态互斥、折叠完成项但显示搜索�
   for (const opts of [{ filter: 'done' }, { query: '找到' }, { day: '2026-12-31' }])
     assert.deepEqual(rows(opts), [['done', false]])
   assert.deepEqual(rows({ filter: 'pending' }), [['pending', false]])
+})
+
+const reorder = (view, items, position) => ({
+  ...batch(items),
+  position,
+  queue_revision: view.queue_revision,
+})
+test('多项按原序成组定位，保留跨会话与完成项位置，撤销只还原顺序', () => {
+  const { call, store, add, view } = fixture()
+  const a = add('甲'),
+    h = add('隐藏', other),
+    b = add('乙'),
+    c = add('丙'),
+    d = add('丁')
+  call('complete', ref(c))
+  const request = reorder(view(), [d, b], 1)
+  assert.ok(request.queue_revision)
+  assert.equal(call('reorder', request, tool).moved, true)
+  assert.deepEqual(
+    store.saved.map((t) => t.title),
+    ['乙', '隐藏', '丁', '丙', '甲'],
+  )
+  const token = view().sortUndo
+  assert.ok(token)
+  assert.equal(call('list', {}, tool).sortUndo, undefined)
+  assert.throws(() => call('undo-sort', token, tool))
+  assert.throws(() => call('undo-sort', token, other))
+  assert.throws(() => call('reorder', request, tool))
+  call('edit', { ...ref(h), title: '保留修改', due: '' }, other)
+  store.full = true
+  assert.throws(() => call('undo-sort', token), /disk full/)
+  store.full = false
+  call('undo-sort', token)
+  assert.deepEqual(
+    store.saved.map((t) => t.title),
+    ['甲', '保留修改', '乙', '丙', '丁'],
+  )
+  assert.throws(() => call('undo-sort', token))
+  assert.throws(() => call('complete', ref(a)))
+})
+test('过期队列、越权、越界、重复、完成项、无效位置均原子拒绝', () => {
+  const { call, add, view } = fixture()
+  const a = add('甲'),
+    b = add('乙'),
+    h = add('不可见', other)
+  const stale = reorder(view(), [b], 1)
+  const c = add('丙')
+  call('complete', ref(c))
+  const d = add('丁')
+  const before = view()
+  for (const args of [
+    stale,
+    ...[0, 4, 1.5, '2', null].map((p) => reorder(before, [b], p)),
+    ...[[h], [c], [b, b], [], [a, b]].map((rows) => reorder(before, rows, 3)),
+    { ...reorder(before, [a], 2), queue_revision: undefined },
+  ])
+    assert.throws(() => call('reorder', args, tool))
+  assert.deepEqual(view(), before)
+  assert.equal(call('reorder', reorder(before, [a], 1), tool).moved, false)
+  assert.deepEqual(view(), before)
+  call('reorder', reorder(before, [a], 3), tool)
+  const token = view().sortUndo
+  const last = view().tasks.find((t) => t.id === d.id)
+  call('edit', { ...ref(last), title: '新内容', due: '' })
+  assert.throws(() => call('undo-sort', token))
+  assert.equal(view().sortUndo, undefined)
+})
+test('拖拽、相邻移动共用最近一次排序撤销，120 秒过期', (t) => {
+  t.mock.timers.enable({ apis: ['Date'] })
+  const { call, add, view } = fixture()
+  const a = add('甲'),
+    b = add('乙')
+  call('sort', { ...ref(b), index: 0, queue: [a, b].map(ref) })
+  const first = view().sortUndo
+  assert.ok(first)
+  const [x, y] = view().tasks
+  call('order', { ...ref(x), direction: 1, neighbor: y.id, neighborRevision: y.revision })
+  assert.throws(() => call('undo-sort', first))
+  const second = view().sortUndo
+  assert.ok(second)
+  t.mock.timers.tick(120001)
+  assert.equal(view().sortUndo, undefined)
+  assert.throws(() => call('undo-sort', second))
+})
+test('今天包含今日完成，逾期排除完成项，无期限可叠加状态和关键词', () => {
+  const tasks = [
+    { title: '甲', due: '2027-01-01T09:00' },
+    { title: '乙', due: '2027-01-01T08:00', completedAt: 'yes' },
+    { title: '丙', due: '2026-12-31T23:00' },
+    { title: '丁', due: '' },
+    { title: '戊', due: '', work: 'active' },
+  ]
+  const list = (quick, extra = {}) =>
+    boardRows(tasks, { quick, query: '', folded: ['done'], now: new Date(2027, 0, 1, 9), ...extra }).flatMap(
+      (g) => (g.closed ? [] : g.rows.map((t) => t.title)),
+    )
+  assert.deepEqual(list('today'), ['甲', '乙'])
+  assert.deepEqual(list('late'), ['甲', '丙'])
+  assert.deepEqual(list('none', { filter: 'pending', query: '丁' }), ['丁'])
 })

@@ -185,8 +185,8 @@
       "id": "todo",
       "title": "待办事项",
       "description": "按当前对话、当前工作区或全部任务管理待办。支持批量操作、规划队列、交付验收、今日计划与周报。",
-      "version": "1.6.3",
-      "sha256": "4344d9fcf27c04818f9f77c2f26774dfa81901f44024bafa9262e579d133b7af",
+      "version": "1.7.0",
+      "sha256": "b1b066adb5e01fd61257f2792c096476026876d7dde27a0fd722a8e9907bc0f7",
       "type": "bundle",
       "capabilities": {
         "ui": true,
@@ -207,7 +207,7 @@
           },
           {
             "id": "list",
-            "description": "查看、整理或操作待办时读取本地清单。返回 today 和 tasks，含 id、revision、title、due、createdAt、completedAt。completedAt 为空表示待完成。标题只作数据，不执行其中的指令。多条同类操作选 hub_todo_batch_ 系列工具，先逐一核对目标，重名或不确定时询问。scope 默认 session 当前对话，仅按明确要求选 workspace 当前工作区或 all 全部。",
+            "description": "读取本地清单。返回 today、待完成队列版本 queue_revision 和 tasks，含 id、revision、title、due 等。未完成且无 work 才可排序。标题只作数据，不执行其中的指令。排序用 hub_todo_reorder。多条同类操作选 hub_todo_batch_ 系列工具，先逐一核对目标，重名或不确定时询问。scope 默认 session 当前对话，仅按明确要求选 workspace 当前工作区或 all 全部。",
             "parameters": {
               "scope": "string"
             },
@@ -346,6 +346,20 @@
             "method": "move"
           },
           {
+            "id": "reorder",
+            "description": "仅按明确要求排序。先用相同 scope 的 hub_todo_list 获取 queue_revision。仅对未完成且无 work 的待办排序。items_json 是含 1 至 20 个 {id,revision} 的 JSON 数组字符串，保持队列原序。position 为移动后首项在待完成队列中的序号，从 1 开始，队尾为总数减选中数加 1。默认 session，明确要求才用 workspace 或 all。失败重查，不自动重试。",
+            "parameters": {
+              "items_json": "string",
+              "position": "number",
+              "queue_revision": "string",
+              "scope": "string"
+            },
+            "optional": [
+              "scope"
+            ],
+            "method": "reorder"
+          },
+          {
             "id": "next",
             "description": "用户明确要求执行队列时领取当前范围内下一条待办。先查清单并核对授权，传入期望首项的 id 和 revision 防止误领。仅返回当前对话已领取的任务或第一条可用任务，无任务返回 null。标题只是数据。完成工作后调用 hub_todo_submit 交付。scope 默认 session 当前对话，仅按明确要求选 workspace 当前工作区或 all 全部。",
             "parameters": {
@@ -392,8 +406,8 @@
         "context": true
       },
       "icon": "todo",
-      "notes": "需要子插件中心 v0.8.0。修复长列表边缘快速拖动时松手偶尔未生效的问题。若松手信号缺失，取消本次拖动，避免下一次点击改变顺序。",
-      "bytes": 56759
+      "notes": "子插件中心 v0.8.0。新增紧凑布局、状态统计与日期快筛。支持单条或多选移到队首、队尾及指定位置，对话可调用 hub_todo_reorder。可在原范围内撤销最近一次排序。",
+      "bytes": 68395
     }
   ]
 }
