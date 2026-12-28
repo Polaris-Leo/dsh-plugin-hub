@@ -25,12 +25,16 @@ export function deadline(amount, now = new Date()) {
     two(d.getMinutes())
   )
 }
-export function boardRows(tasks, { query, day, filter, folded }) {
+export function boardRows(tasks, { query, day, filter, folded, quick, now = new Date() }) {
+  const today = deadline(0, now).slice(0, 10)
   const keyword = query.trim().toLowerCase()
   const buckets = Object.fromEntries(groups.map(([key]) => [key, []]))
   for (const task of tasks) {
     const key = status(task)
     if (filter && filter !== key) continue
+    if (quick === 'today' && !task.due.startsWith(today)) continue
+    if (quick === 'late' && (!task.due || task.completedAt || new Date(task.due) > now)) continue
+    if (quick === 'none' && task.due) continue
     if (day && !task.due.startsWith(day)) continue
     if (keyword && ![task.title, task.result].some((v) => v?.toLowerCase().includes(keyword))) continue
     buckets[key].push(task)
@@ -41,6 +45,6 @@ export function boardRows(tasks, { query, day, filter, folded }) {
       key,
       label,
       rows: buckets[key],
-      closed: !(keyword || day || filter) && folded.includes(key),
+      closed: !(keyword || day || filter || quick) && folded.includes(key),
     }))
 }

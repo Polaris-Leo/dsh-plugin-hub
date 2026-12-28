@@ -11,7 +11,7 @@ import { switchable, libraryRows } from '../framework/view.js'
 import { decode } from '../framework/runtime.js'
 
 const operations = ['create', 'edit', 'complete', 'reopen', 'delete']
-const todoTools = ['hub_todo_list', 'hub_todo_move', 'hub_todo_next', 'hub_todo_submit', ...operations.flatMap((op) => ['hub_todo_' + op, 'hub_todo_batch_' + op])]
+const todoTools = ['hub_todo_list', 'hub_todo_reorder', 'hub_todo_move', 'hub_todo_next', 'hub_todo_submit', ...operations.flatMap((op) => ['hub_todo_' + op, 'hub_todo_batch_' + op])]
 
 async function setup(t) {
   const dir = await mkdtemp(join(tmpdir(), 'hub5-'))
@@ -497,4 +497,20 @@ test('按截止时刻通知，完成后取消未触发的提醒', (t) => {
   assert.match(reminders.at(-1), /1 项/)
   t.mock.timers.tick(90000)
   assert.equal(invalidations, 1)
+})
+
+test('组合包真实排序工具与 UI 的队列和撤销凭证互通', async t => {
+  const {change,tool,call,restart} = await setup(t)
+  await change('install')
+  const a=await tool('create',{title:'甲',due:''})
+  await tool('create',{title:'乙',due:''})
+  const {queue_revision}=await tool('list')
+  const args={queue_revision,items_json:JSON.stringify([{id:a.id,revision:a.revision}]),position:2}
+  await tool('reorder',args)
+  const ui=await call('list',{})
+  assert.equal(ui.tasks[1].id,a.id)
+  await assert.rejects(()=>tool('reorder',args))
+  await call('undo-sort',ui.sortUndo)
+  await restart()
+  assert.equal((await tool('list')).tasks[0].id,a.id)
 })

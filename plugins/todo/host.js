@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { pending, queueRevision, moveBlock, permute, sortHistory } from './queue.js'
 import { undoBuffer } from './undo.js'
 import { destination, inspect, within } from './scope.js'
 const two = (n) => String(n).padStart(2, '0')
@@ -50,13 +51,13 @@ function matches(row, keys) {
   )
 }
 // The 0.7 tool schema supports primitive parameters only. Validate the decoded rows here.
-function batchRows(action, args) {
+function batchRows(action, args, keys = changes[action]) {
   if (!matches(args, ['items_json']) || args.items_json.length > 32768) throw Error('Invalid batch')
   const rows = JSON.parse(args.items_json)
   if (!Array.isArray(rows) || rows.length < 1 || rows.length > 20) throw Error('Batch size')
   const seen = new Set()
   for (const row of rows) {
-    if (!matches(row, changes[action])) throw Error('Invalid item')
+    if (!matches(row, keys)) throw Error('Invalid item')
     const key = action === 'create' ? JSON.stringify([row.title.trim(), row.due]) : row.id
     if (seen.has(key)) throw Error('Duplicate item')
     seen.add(key)
@@ -145,12 +146,15 @@ export function activate(store) {
       t.work !== undefined &&
       (!['active', 'review', 'accepted'].includes(t.work) ||
         (t.work === 'accepted') !== !!t.completedAt ||
-        (t.work === 'active' ? !t.claimedBy || typeof t.claimedBy !== 'string' : typeof t.result !== 'string'))
+        (t.work === 'active'
+          ? !t.claimedBy || typeof t.claimedBy !== 'string'
+          : typeof t.result !== 'string'))
     )
       throw Error('Invalid work state')
     ids.add(t.id)
   }
   const history = undoBuffer()
+  const sorts = sortHistory()
   let last, timer
   function schedule(fromClock = false) {
     clearTimeout(timer)
@@ -186,37 +190,49 @@ export function activate(store) {
     const visible = (task) => within(task, scope, context)
     const ui = context.source === 'ui'
     const key = JSON.stringify([scope, owner])
+    const queueOf = () => tasks.filter((t) => visible(t) && pending(t)).map(snapshot)
+    function commitOrder(queue, order, ids, undo = false) {
+      if (queue.every((t, i) => t.id === order[i])) return { moved: false }
+      save(permute(tasks, queue, order))
+      if (undo) sorts.clear(key)
+      else sorts.record(key, queue, queueRevision(key, queueOf()), ids)
+      return { moved: true, ids, position: order.indexOf(ids[0]) + 1 }
+    }
     if (method === 'list') {
       const view = inspect(tasks, scope, context, snapshot, now.slice(0, 10))
+      view.queue_revision = queueRevision(key, view.tasks.filter(pending))
+      const recent = ui && sorts.get(key, view.queue_revision)
+      if (recent) view.sortUndo = { token: recent.token, expires: recent.expires }
       const undo = ui && history.notice(key)
       if (undo) view.undo = undo
       return view
     }
     if (method === 'undo' && ui) return history.restore(key, args.token, tasks, save)
+    if (method === 'undo-sort' && ui) {
+      const queue = queueOf()
+      const entry = sorts.get(key, queueRevision(key, queue))
+      if (!entry || entry.token !== args.token) throw Error('Undo unavailable')
+      return commitOrder(queue, entry.order, entry.ids, true)
+    }
+    if (method === 'reorder' && (ui || context.source === 'tool')) {
+      const queue = queueOf()
+      const { position, queue_revision, ...selection } = args
+      if (queue_revision !== queueRevision(key, queue)) throw Error('Queue changed')
+      const refs = batchRows('reorder', selection, ['id', 'revision'])
+      const { order, ids } = moveBlock(queue, refs, position)
+      return commitOrder(queue, order, ids)
+    }
     if (method === 'sort' && ui) {
-      const pending = tasks.filter((t) => visible(t) && !t.work && !t.completedAt)
-      const { queue, index, id } = args
+      const queue = queueOf()
       if (
-        !Array.isArray(queue) ||
-        queue.length !== pending.length ||
-        !Number.isInteger(index) ||
-        index < 0 ||
-        index >= pending.length ||
-        pending.some((t, i) => t.id !== queue[i]?.id || revision(t) !== queue[i].revision)
+        !Number.isInteger(args.index) ||
+        !Array.isArray(args.queue) ||
+        args.queue.length !== queue.length ||
+        queue.some((t, i) => t.id !== args.queue[i]?.id || t.revision !== args.queue[i].revision)
       )
         throw Error('Queue changed')
-      const from = pending.findIndex((t) => t.id === id)
-      if (from < 0 || revision(pending[from]) !== args.revision) throw Error('Task changed')
-      if (from === index) return { moved: false }
-      const positions = new Map(pending.map((t, i) => [t, i]))
-      pending.splice(index, 0, ...pending.splice(from, 1))
-      save(
-        tasks.map((t) => {
-          const replacement = pending[positions.get(t)]
-          return replacement && replacement !== t ? { ...replacement, reopenKey: randomUUID() } : t
-        }),
-      )
-      return { moved: true }
+      const { order, ids } = moveBlock(queue, [args], args.index + 1)
+      return commitOrder(queue, order, ids)
     }
     if (method === 'next') {
       if (!context.sessionId) throw Error('No active conversation')
@@ -236,25 +252,15 @@ export function activate(store) {
       save(tasks.map((t) => (t === first ? claimed : t)))
       return snapshot(claimed)
     }
-    if (method === 'order') {
-      if (context.source !== 'ui' || ![-1, 1].includes(args.direction)) throw Error('Invalid order')
-      const pending = tasks.filter((t) => visible(t) && !t.completedAt && !t.work)
-      const i = pending.findIndex((t) => t.id === args.id)
-      const task = pending[i],
-        other = pending[i + args.direction]
-      if (
-        !task ||
-        !other ||
-        revision(task) !== args.revision ||
-        other.id !== args.neighbor ||
-        revision(other) !== args.neighborRevision
-      )
+    if (method === 'order' && ui) {
+      if (![-1, 1].includes(args.direction)) throw Error('Invalid order')
+      const queue = queueOf()
+      const target = queue.findIndex((t) => t.id === args.id) + args.direction
+      const other = queue[target]
+      if (!other || other.id !== args.neighbor || other.revision !== args.neighborRevision)
         throw Error('Queue changed')
-      const next = tasks.slice()
-      next[tasks.indexOf(task)] = { ...other, reopenKey: randomUUID() }
-      next[tasks.indexOf(other)] = { ...task, reopenKey: randomUUID() }
-      save(next)
-      return { moved: true }
+      const { order, ids } = moveBlock(queue, [args], target + 1)
+      return commitOrder(queue, order, ids)
     }
     const batch = method.startsWith('batch-')
     const action = batch ? method.slice(6) : method

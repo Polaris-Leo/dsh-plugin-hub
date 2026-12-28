@@ -1,7 +1,10 @@
+import { controls } from './controls.jsx'
 import { trackSort } from './drag.js'
 import { boardRows, deadline, groups, ref, status } from './board.js'
 export default function create(React, { Button, Input }) {
   const { useState, useEffect, useRef } = React
+  const { Placement, Filters } = controls(React)
+  const densityKey = 'dsh-plugin-hub.todo.density'
   const scopes = { session: '当前对话', workspace: '当前工作区', all: '全部' }
   const locations = {
     session: '本对话',
@@ -49,11 +52,31 @@ export default function create(React, { Button, Input }) {
   }
   return function Todo({ context = {}, ...props }) {
     const [scope, choose] = useState(() => (context.sessionId ? 'session' : 'all'))
+    const [compact, setCompact] = useState(() => {
+      try {
+        return localStorage.getItem(densityKey) !== 'standard'
+      } catch {
+        return true
+      }
+    })
+    function density(next) {
+      setCompact(next)
+      try {
+        localStorage.setItem(densityKey, next ? 'compact' : 'standard')
+      } catch {
+        /* session only */
+      }
+    }
     const drafts = useRef(new Map())
     const { sessionId, workspaceId } = context
     const identity = JSON.stringify([scope, sessionId, workspaceId])
     return (
-      <ScopedList {...props} key={identity} {...{ context, scope, choose, identity }} drafts={drafts.current} />
+      <ScopedList
+        {...props}
+        key={identity}
+        {...{ context, scope, choose, identity, compact, density }}
+        drafts={drafts.current}
+      />
     )
   }
   // Scrolling can update this marker every frame. Keep the task rows mounted
@@ -74,7 +97,18 @@ export default function create(React, { Button, Input }) {
       </>
     )
   }
-  function ScopedList({ call, visible, subscribe, context, scope, choose, drafts, identity }) {
+  function ScopedList({
+    call,
+    visible,
+    subscribe,
+    context,
+    scope,
+    choose,
+    drafts,
+    identity,
+    compact,
+    density,
+  }) {
     const available = { session: !!context.sessionId, workspace: !!context.workspaceId, all: true }
     const names = {
       session: context.sessionTitle || '当前对话',
@@ -93,6 +127,15 @@ export default function create(React, { Button, Input }) {
     const [busy, lock] = useState(false)
     const [filter, select] = useState(draft?.filter || ''),
       [day, calendar] = useState(draft?.day || '')
+    const [quick, preset] = useState(draft?.quick || '')
+    const [clock, tick] = useState(0)
+    useEffect(() => {
+      if (!visible || quick !== 'today') return
+      const tomorrow = new Date()
+      tomorrow.setHours(24, 0, 0, 0)
+      const timer = setTimeout(() => tick((x) => x + 1), Math.max(1, tomorrow - Date.now()))
+      return () => clearTimeout(timer)
+    }, [visible, quick, clock])
     const [folded, fold] = useState(draft?.folded || ['done'])
     const [error, fail] = useState(''),
       [readError, failRead] = useState('')
@@ -117,6 +160,21 @@ export default function create(React, { Button, Input }) {
       }
     }, [busy, visible])
     const [expired, expire] = useState('')
+    const [expiredSort, expireSort] = useState('')
+    const [landed, mark] = useState(null)
+    const sortUndo = view?.sortUndo
+    useEffect(() => {
+      if (!sortUndo) return
+      const timer = setTimeout(() => expireSort(sortUndo.token), Math.max(0, sortUndo.expires - Date.now()))
+      return () => clearTimeout(timer)
+    }, [sortUndo?.token])
+    React.useLayoutEffect(() => {
+      if (!landed || tasks === landed.before || !visible) return
+      const first = list.current?.querySelector?.('.td-landed')
+      if (first && landed.jump) first.scrollIntoView({ block: 'nearest' })
+      const timer = setTimeout(() => mark(null), 1800)
+      return () => clearTimeout(timer)
+    }, [landed, tasks, visible])
     const undo = view?.undo
     useEffect(() => {
       if (!undo) return
@@ -136,10 +194,11 @@ export default function create(React, { Button, Input }) {
         filter,
         query,
         day,
+        quick,
         folded,
         scroll: drafts.get(identity)?.scroll || 0,
       })
-    }, [title, due, editing, filter, query, day, folded, drafts, identity])
+    }, [title, due, editing, filter, query, day, quick, folded, drafts, identity])
     React.useLayoutEffect(() => {
       if (visible && tasks && list.current && !restored.current) {
         list.current.scrollTop = draft?.scroll || 0
@@ -219,7 +278,13 @@ export default function create(React, { Button, Input }) {
           selecting(false)
           if (method !== 'batch-delete') notify('已处理 ' + result.count + ' 项')
         }
-        if (method === 'sort' && result.moved) notify('已移至第 ' + (args.index + 1) + ' 位')
+        if (result?.moved && result.ids) {
+          selecting(false)
+          expand(null)
+          fold((f) => f.filter((k) => k !== 'pending'))
+          mark({ ids: new Set(result.ids), before: tasks, jump: method !== 'sort' })
+          notify(method === 'undo-sort' ? '已撤销排序' : '已移至第 ' + result.position + ' 位')
+        }
         if (method === 'undo') notify('已恢复 ' + result.count + ' 项任务')
         if (method === 'create' || method === 'edit') {
           reset()
@@ -230,7 +295,9 @@ export default function create(React, { Button, Input }) {
           }
         }
       } catch {
-        fail('操作未生效，请核对任务是否变更或撤销是否已过期。')
+        if (['reorder', 'order', 'sort', 'undo-sort'].includes(method))
+          fail('未能调整顺序。请检查队列是否已更改，或撤销是否已过期。')
+        else fail('操作未生效，请核对任务是否变更或撤销是否已过期。')
       } finally {
         writing.current = false
         lock(false)
@@ -239,14 +306,43 @@ export default function create(React, { Button, Input }) {
     const total = tasks?.length || 0
     const done = tasks?.filter((t) => t.completedAt).length || 0
     const queue = (tasks || []).filter((t) => status(t) === 'pending')
-    const pendingReview = tasks?.filter((t) => t.work === 'review').length || 0
-    const filtered = !!(query.trim() || day || filter)
-    const sections = boardRows(tasks || [], { query, day, filter, folded })
+    const counts = [
+      ['', '全部', total],
+      ...groups.map(([key, label]) => [key, label, tasks?.filter((t) => status(t) === key).length || 0]),
+    ]
+    const filtered = !!(query.trim() || day || quick || filter)
+    const sections = boardRows(tasks || [], { query, day, quick, filter, folded })
     const selectable = sections.flatMap((group) => (group.closed || group.key === 'active' ? [] : group.rows))
     const chosen = selectable.filter((t) => selected.some((s) => s.id === t.id && s.revision === t.revision))
     const stale = chosen.length !== selected.length
     const checked = (t) => chosen.includes(t)
     const canSort = !readError && !filtered && !multi && !editing && !busy && queue.length > 1
+    function updateFilters({ query: q = query, day: d = day, filter: f = filter, quick: k = quick }) {
+      clearSelection()
+      dismiss()
+      search(q)
+      calendar(d)
+      select(f)
+      preset(k)
+    }
+    const resetFilters = () => updateFilters({ query: '', day: '', filter: '', quick: '' })
+    function placement(rows) {
+      return (
+        <Placement
+          key={view.queue_revision + rows.map((t) => t.id).join(',')}
+          rows={rows}
+          queue={queue}
+          disabled={busy || !!readError}
+          move={(position) =>
+            change('reorder', {
+              items_json: JSON.stringify(rows.map(ref)),
+              position,
+              queue_revision: view.queue_revision,
+            })
+          }
+        />
+      )
+    }
     function dismiss() {
       ask(null)
       expand(null)
@@ -268,7 +364,8 @@ export default function create(React, { Button, Input }) {
     }
     function order(t, direction) {
       const other = queue[queue.indexOf(t) + direction]
-      if (other) change('order', { ...ref(t), direction, neighbor: other.id, neighborRevision: other.revision })
+      if (other)
+        change('order', { ...ref(t), direction, neighbor: other.id, neighborRevision: other.revision })
     }
     React.useLayoutEffect(() => () => drag.current?.cancel(), [])
     React.useLayoutEffect(() => {
@@ -298,24 +395,36 @@ export default function create(React, { Button, Input }) {
       drag.current = { ...gesture, queue: snapshot }
     }
     return (
-      <section className="td-app" aria-label="任务清单">
+      <section className={compact ? 'td-app td-compact' : 'td-app'} aria-label="任务清单">
         <header>
-          <div>
-            <h2>
-              待办事项{' '}
-              {notice && (
-                <span className="td-note" role="status">
-                  {notice}
-                </span>
-              )}
-            </h2>
-            <span>
-              待完成 {queue.length} · 已完成 {done} / {total}
-              {pendingReview > 0 && ' · 待验收 ' + pendingReview}
-            </span>
-          </div>
+          <h2>待办事项</h2>
+          <span className="td-summary">
+            {done} / {total}
+          </span>
           <div className="td-progress" aria-label={'已完成 ' + done + ' 项，共 ' + total + ' 项'}>
             <i style={{ width: (total ? (done / total) * 100 : 0) + '%' }} />
+          </div>
+          {notice && (
+            <span className="td-note" role="status">
+              {notice}
+            </span>
+          )}
+          {sortUndo && sortUndo.token !== expiredSort && sortUndo.expires > Date.now() && (
+            <button
+              className="td-revert"
+              title="120 秒内撤销当前范围最近一次排序"
+              disabled={busy || multi || !!editing || !!readError}
+              onClick={() => change('undo-sort', { token: sortUndo.token })}
+            >
+              撤销排序
+            </button>
+          )}
+          <div className="td-density" role="group" aria-label="列表密度">
+            {['标准', '紧凑'].map((label, i) => (
+              <button key={label} aria-pressed={compact === !!i} onClick={() => density(!!i)}>
+                {label}
+              </button>
+            ))}
           </div>
         </header>
         <div className="td-scopes" role="group" aria-label="任务范围">
@@ -470,52 +579,9 @@ export default function create(React, { Button, Input }) {
               </div>
             )}
             <div className="td-filters">
-              <input
-                type="search"
-                aria-label="搜索当前范围"
-                placeholder="搜索任务或交付说明"
-                value={query}
-                disabled={busy}
-                onChange={(e) => {
-                  clearSelection()
-                  search(e.target.value)
-                }}
-              />
-              <select
-                aria-label="按状态筛选"
-                value={filter}
-                disabled={busy}
-                onChange={(e) => {
-                  clearSelection()
-                  select(e.target.value)
-                }}
-              >
-                <option value="">全部状态</option>
-                {groups.map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <input
-                aria-label="按截止日期筛选"
-                type="date"
-                value={day}
-                disabled={busy}
-                onChange={(e) => {
-                  clearSelection()
-                  calendar(e.target.value)
-                }}
-              />
+              <Filters {...{ counts, filter, quick, query, day, busy }} update={updateFilters} />
               {filtered && (
-                <button
-                  onClick={() => {
-                    clearSelection()
-                    calendar('')
-                    search('')
-                    select('')
-                  }}
-                >
+                <button disabled={busy} onClick={resetFilters}>
                   重置
                 </button>
               )}
@@ -530,13 +596,24 @@ export default function create(React, { Button, Input }) {
                 {multi ? '退出多选' : '多选'}
               </button>
             </div>
+            {filtered && queue.length > 1 && !!sections.length && (
+              <div className="td-filter-info">
+                筛选中，排序已暂停{' '}
+                <button disabled={busy} onClick={resetFilters}>
+                  清除筛选
+                </button>
+              </div>
+            )}
             {multi && (
               <div className="td-batch">
                 <strong>已选 {chosen.length} / 20</strong>
                 {stale ? (
                   <span role="alert">所选任务已变化，请重新选择。</span>
                 ) : !selected.length ? (
-                  <button disabled={!selectable.length} onClick={() => pick(selectable.slice(0, 20).map(ref))}>
+                  <button
+                    disabled={!selectable.length}
+                    onClick={() => pick(selectable.slice(0, 20).map(ref))}
+                  >
                     {selectable.length > 20 ? '选择前 20 条' : '全选可见项'}
                   </button>
                 ) : (
@@ -555,6 +632,13 @@ export default function create(React, { Button, Input }) {
                         >
                           批量恢复
                         </button>
+                        {!filtered &&
+                          queue.length > chosen.length &&
+                          chosen.every((t) => status(t) === 'pending') && (
+                            <button disabled={busy} onClick={() => propose('sort')}>
+                              批量排序
+                            </button>
+                          )}
                         <button disabled={busy} onClick={() => propose('move')}>
                           批量移动
                         </button>
@@ -563,6 +647,7 @@ export default function create(React, { Button, Input }) {
                         </button>
                       </>
                     )}
+                    {operation === 'sort' && !filtered && placement(chosen)}
                     {operation === 'move' &&
                       Object.entries(scopes).map(([key, label]) => (
                         <button
@@ -617,15 +702,7 @@ export default function create(React, { Button, Input }) {
                       : '没有符合条件的任务'}
                 </strong>
                 {total ? (
-                  <button
-                    onClick={() => {
-                      calendar('')
-                      search('')
-                      select('')
-                    }}
-                  >
-                    清除筛选
-                  </button>
+                  <button onClick={resetFilters}>清除筛选</button>
                 ) : scope !== 'all' && view?.counts?.all ? (
                   <button onClick={() => choose('all')}>查看全部 {view.counts.all} 条任务</button>
                 ) : (
@@ -675,6 +752,7 @@ export default function create(React, { Button, Input }) {
                                 t.completedAt ? 'td-done' : '',
                                 checked(t) ? 'td-picked' : '',
                                 position === dragFrom ? 'td-source' : '',
+                                landed?.ids.has(t.id) && landed.before !== tasks ? 'td-landed' : '',
                               ].join(' ')}
                             >
                               {multi ? (
@@ -799,6 +877,7 @@ export default function create(React, { Button, Input }) {
                                         )}
                                         {position >= 0 && (
                                           <>
+                                            {placement([t])}
                                             <button disabled={busy || !position} onClick={() => order(t, -1)}>
                                               上移
                                             </button>
@@ -862,6 +941,11 @@ export default function create(React, { Button, Input }) {
             用 /hub-todo-plan 拆分目标，确认后可按清单顺序逐项执行。助手交付后，请在这里验收或退回。
             新任务追加到队尾。清除筛选后可拖动待完成项，按插入线和序号松手，靠近上下边缘会沿箭头方向滚动，越靠边越快，移回中间停下，按
             Esc 取消。也可用行尾菜单上移、下移。切换页面范围不会改变会话工具的默认范围。
+          </p>
+          <p>
+            在待完成项的更多操作中移动到队首、队尾或指定位置。多选后点「批量排序」，按原顺序从指定位置连续排入。
+            也可以说「把写周报排在整理资料前面」。在原范围可撤销最近一次排序，限 120
+            秒，待完成队列变化或重启后失效。
           </p>
           <p>
             <strong>一次处理多条</strong>　可以说「帮我建两条待办，整理笔记、准备提纲」，

@@ -16,8 +16,8 @@
   gap: 10px;
 }
 .td-app header {
-  justify-content: space-between;
-  margin: 6px 0 20px;
+  flex-wrap: wrap;
+  margin: 4px 0 12px;
 }
 .td-app h2 {
   font-size: 21px;
@@ -33,7 +33,7 @@
   font-size: 12px;
 }
 .td-progress {
-  width: 28%;
+  width: 13%;
   max-width: 160px;
   height: 6px;
   background: var(--tint);
@@ -518,7 +518,7 @@
 }
 .td-groups {
   position: relative;
-  max-height: max(240px, 54vh);
+  max-height: max(240px, 55vh);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 3px;
@@ -689,9 +689,185 @@
   -webkit-user-drag: none;
   padding: 6px 3px;
 }
-.td-app h2 .td-note {
-  display: inline;
+
+.td-density,
+.td-placement,
+.td-filter-info {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.td-density {
+  margin-left: auto;
+  padding: 3px;
+  background: var(--tint);
+  border-radius: 9px;
+}
+.td-density button,
+.td-revert,
+.td-filter-info button {
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font: inherit;
   font-size: 12px;
+  color: var(--sub);
+  cursor: pointer;
+}
+.td-density [aria-pressed='true'] {
+  background: var(--dsw-alias-bg-base, Canvas);
+  box-shadow: 0 1px 3px #0001;
+  color: var(--accent);
+  font-weight: 600;
+}
+.td-revert,
+.td-filter-info button {
+  color: var(--accent);
+  font-weight: 550;
+}
+.td-revert:hover,
+.td-filter-info button:hover,
+.td-density button:hover {
+  background: var(--tint);
+}
+.td-app header .td-note {
   color: var(--mint);
-  font-weight: 500;
+  padding: 0;
+  font-weight: 550;
+}
+.td-app .td-summary {
+  font-variant-numeric: tabular-nums;
+}
+.td-app .td-filters {
+  gap: 4px;
+}
+.td-app .td-chips {
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.td-app .td-chips button {
+  padding: 5px 8px;
+  gap: 5px;
+}
+.td-chips span {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.td-filter-info {
+  font-size: 12px;
+  color: var(--sub);
+  margin-top: 4px;
+}
+.td-app .td-filters input[type='search'] {
+  order: 2;
+  flex-basis: 100%;
+}
+.td-placement {
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--border);
+}
+.td-placement label {
+  margin-left: 6px;
+}
+.td-placement input {
+  width: 64px;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--fg);
+  background: var(--dsw-alias-bg-base, Canvas);
+  font: inherit;
+  padding: 5px;
+}
+.td-placement small {
+  font-size: 12px;
+  color: var(--sub);
+}
+.td-app .td-placement .td-go {
+  background: var(--accent);
+  color: var(--dsw-alias-bg-base, Canvas);
+  padding: 4px 10px;
+}
+.td-app .td-section .td-landed:not(.td-source) {
+  background: color-mix(in srgb, var(--mint) 11%, transparent);
+  box-shadow: inset 3px 0 var(--mint);
+}
+.td-app .td-placement button:hover:not(:disabled) {
+  background: var(--dsw-alias-bg-base, Canvas);
+  color: var(--accent);
+}
+.td-compact header {
+  margin: 0 0 7px;
+}
+.td-compact h2 {
+  font-size: 17px;
+  margin: 0;
+}
+.td-compact .td-scopes {
+  padding: 2px;
+  border-radius: 10px;
+}
+.td-compact .td-scopes button {
+  padding: 4px 0;
+  font-size: 13px;
+  border-radius: 7px;
+}
+.td-compact .td-location {
+  margin: 4px;
+}
+.td-compact form {
+  padding: 4px;
+  border-radius: 10px;
+}
+.td-compact .td-filters {
+  padding-bottom: 5px;
+  margin-top: 6px;
+}
+.td-compact .td-heading {
+  padding: 5px 4px;
+}
+.td-compact .td-groups {
+  max-height: max(250px, 62vh);
+}
+.td-compact .td-section li {
+  padding-block: 1px;
+  min-height: 32px;
+  border-radius: 6px;
+}
+.td-compact .td-section li button:not(.td-mark) {
+  padding-block: 4px;
+}
+.td-compact .td-label strong {
+  font-size: 13px;
+}
+.td-compact .td-grip {
+  padding-block: 4px;
+}
+@container (max-width:560px) {
+  .td-app header {
+    gap: 5px;
+  }
+  .td-app header .td-progress {
+    display: none;
+  }
+  .td-app header .td-note {
+    order: 5;
+    flex-basis: 100%;
+  }
+  .td-app .td-chips button {
+    gap: 3px;
+    padding: 4px;
+    font-size: 12px;
+  }
+  .td-app .td-density button {
+    padding: 4px 6px;
+  }
+  .td-app .td-actions {
+    margin-left: 0;
+    box-sizing: border-box;
+    min-width: 0;
+  }
 }
