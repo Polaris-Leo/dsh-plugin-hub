@@ -514,3 +514,45 @@ test('组合包真实排序工具与 UI 的队列和撤销凭证互通', async t
   await restart()
   assert.equal((await tool('list')).tasks[0].id,a.id)
 })
+
+async function installedTodoSkill(env, id) {
+  const name = 'hub-todo-' + id
+  const row = (await env.provider.list({})).find((skill) => skill.name === name)
+  assert.ok(row, name)
+  const { content } = await env.provider.get(row)
+  const examples = [...content.matchAll(/\b(tool_search|defer_execute_tool)\((\{[^\n]+?\})\)/g)]
+  assert.ok(examples.length, '缺少精确加载示例 ' + name)
+  const loads = examples.map(([, loader, json]) => {
+    const args = JSON.parse(json)
+    const search = loader === 'tool_search'
+    assert.deepEqual(Object.keys(args), [search ? 'tool_names' : 'toolName'])
+    const names = search ? args.tool_names : [args.toolName]
+    assert.ok(Array.isArray(names) && names.length)
+    for (const tool of names) assert.ok(env.tools.has(tool), tool)
+    return names
+  })
+  assert.match(content, /下一步/)
+  assert.match(content, /not_found/)
+  assert.match(content, /仅.*明确|明确.*要求/)
+  return { content, loads }
+}
+
+test('规划技能提供排序冷启动与单工具加载示例，加载目标与实际注册名一致', async (t) => {
+  const env = await setup(t)
+  await env.change('install')
+  const { content, loads } = await installedTodoSkill(env, 'plan')
+  assert.ok(loads.some((names) => names.join() === 'hub_todo_list,hub_todo_reorder'))
+  assert.ok(loads.some((names) => names.join() === 'hub_todo_reorder'))
+  for (const field of ['queue_revision', 'items_json', 'position']) assert.ok(content.includes(field))
+  assert.match(content, /不.*重试|不.*重发/)
+})
+for (const id of ['daily-plan', 'weekly']) {
+  test(id + ' 只按需加载清单，技能正文不引入写入工具', async (t) => {
+    const env = await setup(t)
+    await env.change('install')
+    const { content, loads } = await installedTodoSkill(env, id)
+    assert.deepEqual([...new Set(content.match(/hub_todo_[a-z_]+/g))], ['hub_todo_list'])
+    assert.deepEqual([...new Set(loads.flat())], ['hub_todo_list'])
+    assert.match(content, /只读/)
+  })
+}
