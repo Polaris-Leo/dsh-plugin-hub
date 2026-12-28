@@ -1,6 +1,6 @@
 {
   "name": "@nakiripolaris/dsh-plugin-hub",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "子插件中心 · 使用和管理已安装的子插件，在市场中发现和更新模块",
   "repository": {
     "type": "git",
@@ -16,7 +16,16 @@
     "dsh": ">=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0"
   },
   "hub": {
-    "repository": "Polaris-Leo/dsh-plugin-hub"
+    "repository": "Polaris-Leo/dsh-plugin-hub",
+    "toolLinks": [
+      {
+        "skill": "hub-todo-plan",
+        "after": "hub_todo_list",
+        "resultKey": "queue_revision",
+        "target": "hub_todo_reorder",
+        "intents": ["排序", "顺序", "队首", "队尾", "置顶", "置底", "移到", "移动到", "放到", "挪到", "排到", "提前到", "排在", "放在", "调到", "移至", "调换", "前移", "后移", "reorder", "move ", "sort "]
+      }
+    ]
   },
   "main": "./framework/index.js",
   "exports": {

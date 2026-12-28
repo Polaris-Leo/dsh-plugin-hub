@@ -22,6 +22,7 @@ const files = [
     'client.css',
     'client.jsx',
     'contributions.js',
+    'tool-links.js',
     'events.js',
     'icons.jsx',
     'index.js',

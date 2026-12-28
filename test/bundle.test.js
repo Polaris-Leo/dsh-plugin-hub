@@ -556,3 +556,128 @@ for (const id of ['daily-plan', 'weekly']) {
     assert.match(content, /只读/)
   })
 }
+
+async function delayedQueue(t) {
+  const env = await setup(t)
+  await env.change('install')
+  const listeners = new Map()
+  const agents = ['left', 'right'].map(id => ({ session: { id } }))
+  const active = new Set()
+  const target = 'hub_todo_reorder'
+  const loader = {
+    name: 'defer_execute_tool',
+    description: 'Load one missing tool by exact name. On success invoke it next.',
+    parameters: { type: 'object', properties: { toolName: { type: 'string' } }, required: ['toolName'] },
+    output: { schema: { properties: { status: { enum: ['loaded', 'already_loaded', 'not_found'] } } } },
+  }
+  const requests = []
+  const ctx = env.hub.extensions.ctx
+  ctx.on = (event, fn) => {
+    listeners.set(event, fn)
+    return () => listeners.delete(event)
+  }
+  ctx.tools.get = (name, agent) => {
+    if (name === loader.name && agent) return loader
+    if (name === target && agent && !active.has(agent)) return
+    return env.tools.get(name)
+  }
+  ctx.tools.execute = async ({ calls, agent, signal }) => {
+    requests.push({ calls, agent, signal })
+    active.add(agent)
+  }
+  await env.restart()
+  const claim = (agent, text, kind = 'user') => listeners.get('agent/inbox/claimed')?.({
+    agent, message: { source: { kind }, content: [{ type: 'text', text }] },
+  })
+  const call = async (agent, name, args = {}) => {
+    const tool = ctx.tools.get('hub_todo_' + name, agent)
+    if (!tool) throw Error('deferred and not yet loaded')
+    return JSON.parse(await tool.execute(args, { signal: AbortSignal.timeout(2000), agent }))
+  }
+  for (const agent of agents)
+    for (const title of ['A', 'B']) await call(agent, 'create', { title, due: '' })
+  return { agents, active, requests, loader, call, claim, ctx, env }
+}
+
+test('注册层在清单成功后为当前 Agent 加载排序声明，首次派发直接成功', async t => {
+  const { agents: [a, b], requests, call, claim } = await delayedQueue(t)
+  claim(a, '/hub-todo-plan 把第二条移到队首')
+  const { tasks, queue_revision } = await call(a, 'list')
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].agent, a)
+  const [load] = requests[0].calls
+  assert.equal(load.name, 'defer_execute_tool')
+  assert.deepEqual(JSON.parse(load.arguments), { toolName: 'hub_todo_reorder' })
+  assert.deepEqual(tasks.map(t => t.title), ['A', 'B'])
+  const { id, revision } = tasks[1]
+  await call(a, 'reorder', { queue_revision, position: 1, items_json: JSON.stringify([{ id, revision }]) })
+  assert.deepEqual((await call(a, 'list')).tasks.map(t => t.title), ['B', 'A'])
+  assert.deepEqual((await call(b, 'list')).tasks.map(t => t.title), ['A', 'B'])
+  assert.equal(requests.length, 1)
+})
+
+test('只读技能、非用户内容、明确禁止加载及已可用的工具均不触发加载', async t => {
+  const { agents: [a], requests, call, claim, active } = await delayedQueue(t)
+  for (const input of ['/hub-todo-weekly 排序建议', '/hub-todo-daily-plan 排序', '看清单', '/hub-todo-plan 不要加载工具']) {
+    claim(a, input)
+    claim(a, '/hub-todo-plan 移到队首', 'runtime-context')
+    await call(a, 'list')
+  }
+  active.add(a)
+  claim(a, '/hub-todo-plan 移到队首')
+  await call(a, 'list')
+  assert.equal(requests.length, 0)
+})
+
+test('加载器拒绝、协议不匹配或不可用时仍可读取，单条用户消息不反复尝试', async t => {
+  const { agents: [a], loader, ctx, call, claim } = await delayedQueue(t)
+  let attempts = 0
+  ctx.tools.execute = async () => { attempts++; throw Error('denied') }
+  claim(a, '请把待办第二条移到队首')
+  for (let i = 0; i < 2; i++) assert.equal((await call(a, 'list')).tasks.length, 2)
+  assert.equal(attempts, 1)
+  loader.description = 'different tool'
+  claim(a, '/hub-todo-plan 调整顺序')
+  await call(a, 'list')
+  const get = ctx.tools.get
+  ctx.tools.get = (name, agent) => name === loader.name ? undefined : get(name, agent)
+  claim(a, '/hub-todo-plan 调整顺序')
+  await call(a, 'list')
+  assert.equal(attempts, 1)
+})
+
+test('读取过程中取消时停止加载，清单与排序均不重放', async t => {
+  const { agents: [a], ctx, env, call, claim } = await delayedQueue(t)
+  claim(a, '/hub-todo-plan 调整顺序')
+  const abort = new AbortController()
+  let child
+  ctx.tools.execute = ({ signal }) => {
+    child = signal
+    abort.abort()
+    return new Promise(() => {})
+  }
+  await assert.rejects(env.tools.get('hub_todo_list').execute({}, { signal: abort.signal, agent: a }), { name: 'AbortError' })
+  assert.equal(child.aborted, true)
+  assert.deepEqual((await call(a, 'list')).tasks.map(t => t.title), ['A', 'B'])
+})
+
+test('新用户请求及框架停用清除未使用的关联，其他会话不可消费', async t => {
+  const { agents: [a, b], requests, claim, call, env } = await delayedQueue(t)
+  claim(a, '/hub-todo-plan 排序')
+  await call(b, 'list')
+  claim(a, '仅查询今天的清单')
+  await call(a, 'list')
+  claim(a, '/hub-todo-plan 排序')
+  await env.restart()
+  await call(a, 'list')
+  assert.equal(requests.length, 0)
+})
+
+test('停用再启用不会继承先前注册的待加载请求', async t => {
+  const { agents: [a], requests, claim, call, env } = await delayedQueue(t)
+  claim(a, '/hub-todo-plan 排序')
+  await env.change('disable')
+  await env.change('enable')
+  await call(a, 'list')
+  assert.equal(requests.length, 0)
+})
