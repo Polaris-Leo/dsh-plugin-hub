@@ -1,10 +1,10 @@
 {
   "id": "todo",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "title": "待办事项",
   "icon": "todo",
   "description": "按当前对话、当前工作区或全部任务管理待办。支持批量操作、规划队列、交付验收、今日计划与周报。",
-  "notes": "需要子插件中心 v0.8.0。按状态分组，支持拖拽排序、快捷日期、多选和 120 秒删除撤销。新建任务排在队尾，已有顺序和归属不变。",
+  "notes": "需要子插件中心 v0.8.0。跨行拖动时显示插入线和目标序号，停在边缘自动滚动，按 Esc 取消。保留原有任务与顺序。",
   "capabilities": {
     "ui": {"entry": "client.jsx", "css": "client.css"},
     "service": {"entry": "host.js", "context": true},

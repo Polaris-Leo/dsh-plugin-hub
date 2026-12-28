@@ -590,11 +590,53 @@
 .td-grip:active {
   cursor: grabbing;
 }
-.td-app .td-before {
-  box-shadow: inset 0 2px var(--accent);
+.td-sorting,
+.td-sorting .td-grip {
+  cursor: grabbing;
+  user-select: none;
 }
-.td-app .td-after {
-  box-shadow: inset 0 -2px var(--accent);
+.td-sorting .td-group-pending li {
+  position: relative;
+}
+.td-app .td-source {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+}
+.td-source .td-grip {
+  color: inherit;
+}
+.td-before::before,
+.td-after::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  height: 3px;
+  background: var(--accent);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.td-before::before {
+  top: 0;
+}
+.td-after::before {
+  bottom: 0;
+}
+.td-destination {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  background: light-dark(#fff, #20232a);
+  box-shadow: 0 0 0 1px var(--accent);
+  pointer-events: none;
+  z-index: 1;
 }
 .td-app .td-picked {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
