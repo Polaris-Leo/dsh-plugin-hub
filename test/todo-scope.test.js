@@ -31,9 +31,9 @@ test('对话默认隔离，同工作区汇总，全部保留历史及未归属�
   restart()
   assert.deepEqual(list(A), [a])
   assert.deepEqual(list(B), [b])
-  assert.deepEqual(list(A, 'workspace').map(t => t.title), ['共享','乙','甲'])
+  assert.deepEqual(list(A, 'workspace').map(t => t.title), ['甲','乙','共享'])
   assert.deepEqual(list(C, 'workspace').map(t => t.title), ['丙'])
-  assert.deepEqual(list(C, 'all').map(t => t.title), ['全局','共享','丙','乙','甲','历史'])
+  assert.deepEqual(list(C, 'all').map(t => t.title), ['历史','甲','乙','丙','共享','全局'])
   const view = call(owner, 'list', { scope: 'session' })
   assert.deepEqual(view.counts, { session: 1, workspace: 3, all: 6 })
   assert.deepEqual(view.tasks, [a])
@@ -122,15 +122,15 @@ test('调整顺序只交换本范围内相邻的待领任务，不影响隐藏�
   const one = add(A, '甲')
   const hidden = add(C, '另一个工作区')
   const two = add(A, '乙')
-  const order = { ...ref(two), scope: 'session', direction: 1, neighbor: one.id, neighborRevision: one.revision }
+  const order = { ...ref(two), scope: 'session', direction: -1, neighbor: one.id, neighborRevision: one.revision }
   assert.throws(() => call(owner, 'order', { ...order, neighbor: hidden.id }))
   assert.throws(() => call(A, 'order', order))
   call(owner, 'order', order)
-  assert.deepEqual(list(A, 'all').map(t => t.title), ['甲', '另一个工作区', '乙', '历史'])
+  assert.deepEqual(list(A, 'all').map(t => t.title), ['历史', '乙', '另一个工作区', '甲'])
   assert.deepEqual(list(C), [hidden])
   assert.throws(() => call(owner, 'order', order))
   assert.equal(writes(), 4)
-  assert.equal(call(A, 'next').title, '甲')
+  assert.equal(call(A, 'next').title, '乙')
 })
 
 test('工作区共享批量创建后跨会话领取，工作区外不可见；仅返回标签，隐藏关联标识', () => {
