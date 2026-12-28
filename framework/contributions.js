@@ -2,6 +2,7 @@ import identity from './identity.json' with { type: 'json' }
 import { check, Notice } from './catalog.js'
 import { Service } from './runtime.js'
 import { contributions } from './capabilities.js'
+import { ToolLinks } from './tool-links.js'
 import { toolInvocation } from './invocation.js'
 
 const provider = identity.id
@@ -9,6 +10,7 @@ export class Contributions {
   groups = new Map()
   constructor(ctx) {
     this.ctx = ctx
+    this.links = new ToolLinks(ctx, this.groups)
     ctx.skills.registerProvider((control) => {
       this.control = control
       return {
@@ -88,6 +90,9 @@ export class Contributions {
           const result = await worker.request(spec.method || 'run', args, invocation)
           signal.throwIfAborted()
           current()
+          await this.links.afterRead(group, spec, agent, signal, result)
+          signal.throwIfAborted()
+          current()
           return typeof result === 'string' ? result : JSON.stringify(result)
         } finally {
           if (!spec.method) {
@@ -111,7 +116,7 @@ export class Contributions {
       ? {
           id, hash: r.item.sha256, ...contributions(r), service,
           context: r.item.capabilities?.context === true,
-          workers: new Set(), remove: [],
+          registration: Symbol(), workers: new Set(), remove: [],
         }
       : null
     if (next) {
@@ -148,6 +153,7 @@ export class Contributions {
     if (previous?.skills.length || next?.skills.length) this.refresh()
   }
   dispose() {
+    this.links.dispose()
     for (const group of this.groups.values()) {
       this.detach(group)
       for (const worker of group.workers) worker.stop()
