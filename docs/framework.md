@@ -1,4 +1,4 @@
-# 子插件中心框架维护规范 · v0.8.1
+# 子插件中心框架维护规范 · v0.8.2
 
 DSH 只安装 `@nakiripolaris/dsh-plugin-hub` 一个组合包。框架初装为空，每个子模块以一个 ID、一个版本、一份归档和一条本地记录为单位安装与管理。添加模块请按[子模块接入规范](modules.md)操作。只有修改宿主对接、市场格式或运行时行为时，才需要改动下列框架代码。
 
@@ -23,7 +23,7 @@ DSH 只安装 `@nakiripolaris/dsh-plugin-hub` 一个组合包。框架初装为�
 | 市场与安装 | [market.mjs](../scripts/market.mjs)、[catalog.js](../framework/catalog.js)、[runtime.js](../framework/runtime.js) | 构建与安装共用 `validate` 和 `decode`。前者校验目录，后者核对归档。已安装页直接读取本地记录，市场不可用时仍可管理。 |
 | 后台与会话 | [worker.js](../framework/worker.js)、[capabilities.js](../framework/capabilities.js)、[contributions.js](../framework/contributions.js) | `Hub` 管理常驻服务，`Contributions` 按模块注册和撤销工具、技能。单一类型与组合包共用注册流程，保留原有存档格式。 |
 
-宿主兼容范围以 `engines` 为准，当前声明 Node `^22.19.0 || >=24`、DSH `>=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0`。调整前应逐版验证实际接口。框架版本、子模块版本、市场 `schema` 和归档 `api` 分别维护。
+宿主兼容范围以 `engines` 为准，当前声明 Node `^22.19.0 || >=24`、DSH `>=0.4.0-rc.1 <0.5.0-0`。调整前应逐版验证实际接口。框架版本、子模块版本、市场 `schema` 和归档 `api` 分别维护。
 
 [窗口会话](../framework/session-view.js) 根据 DSH 当前窗口选中的对话和工作区成员关系更新面板。[调用上下文](../framework/invocation.js) 按工具执行方解析实际会话。只有声明 `capabilities.service.context` 的模块可接收上下文。宿主升级后需用同目录不同工作区、子会话、上下文缺失和切换时的旧请求验证这两个入口。
 
