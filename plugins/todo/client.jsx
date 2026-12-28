@@ -56,6 +56,24 @@ export default function create(React, { Button, Input }) {
       <ScopedList {...props} key={identity} {...{ context, scope, choose, identity }} drafts={drafts.current} />
     )
   }
+  // Scrolling can update this marker every frame. Keep the task rows mounted
+  // and avoid re-rendering the whole list for each pixel of movement.
+  function DragOverlay({ output }) {
+    const [drop, show] = useState(null)
+    React.useImperativeHandle(output, () => show, [])
+    if (!drop) return null
+    const { index, from, direction, line, badge } = drop
+    const moving = index != null && index !== from
+    const arrow = direction === 1 ? '↓ ' : direction === -1 ? '↑ ' : ''
+    return (
+      <>
+        {moving && <span className="td-insertion" style={{ top: line }} aria-hidden="true" />}
+        <span className="td-destination" style={{ top: badge }} role="status">
+          {index == null ? '松开取消' : arrow + (moving ? '移至第 ' + (index + 1) + ' 位' : '原位置')}
+        </span>
+      </>
+    )
+  }
   function ScopedList({ call, visible, subscribe, context, scope, choose, drafts, identity }) {
     const available = { session: !!context.sessionId, workspace: !!context.workspaceId, all: true }
     const names = {
@@ -82,9 +100,10 @@ export default function create(React, { Button, Input }) {
       [multi, selecting] = useState(false)
     const [selected, pick] = useState([]),
       [operation, propose] = useState(null)
-    const [drop, highlight] = useState(null),
+    const [dragFrom, highlight] = useState(null),
       [notice, notify] = useState('')
     const drag = useRef(),
+      overlay = useRef(),
       form = useRef(),
       list = useRef(),
       seq = useRef(0),
@@ -268,7 +287,10 @@ export default function create(React, { Button, Input }) {
     function startDrag(e, task, from) {
       if (e.button !== 0 || !e.isPrimary || drag.current || writing.current) return
       const snapshot = queue.map(ref)
-      const preview = (next) => highlight((prev) => (prev?.index === next?.index ? prev : next))
+      const preview = (next) => {
+        highlight(next?.from ?? null)
+        overlay.current?.(next)
+      }
       const gesture = trackSort(e, list.current, from, preview, (index) => {
         drag.current = null
         if (index != null) change('sort', { ...ref(task), index, queue: snapshot })
@@ -613,12 +635,13 @@ export default function create(React, { Button, Input }) {
             ) : (
               <div
                 ref={list}
-                className={drop ? 'td-groups td-sorting' : 'td-groups'}
+                className={dragFrom != null ? 'td-groups td-sorting' : 'td-groups'}
                 onScroll={(e) => {
                   const memo = drafts.get(identity)
                   if (memo) memo.scroll = e.currentTarget.scrollTop
                 }}
               >
+                <DragOverlay output={overlay} />
                 {sections.map(({ key, label, rows, closed }) => (
                   <section className={'td-section td-group-' + key} key={key}>
                     <button
@@ -640,10 +663,8 @@ export default function create(React, { Button, Input }) {
                     </button>
                     {!closed && (
                       <ul>
-                        {rows.map((t) => {
-                          const position = queue.indexOf(t)
-                          const source = position === drop?.from
-                          const target = position === drop?.index && !source
+                        {rows.map((t, i) => {
+                          const position = key === 'pending' && canSort ? i : -1
                           const location = view.locations?.[t.id] || 'all'
                           const inProgress = t.work === 'active' || t.work === 'review'
                           const overdue = t.due && !t.completedAt && new Date(t.due) <= new Date()
@@ -653,19 +674,9 @@ export default function create(React, { Button, Input }) {
                               className={[
                                 t.completedAt ? 'td-done' : '',
                                 checked(t) ? 'td-picked' : '',
-                                source ? 'td-source' : '',
-                                target ? (position < drop.from ? 'td-before' : 'td-after') : '',
+                                position === dragFrom ? 'td-source' : '',
                               ].join(' ')}
                             >
-                              {(target || (source && (drop.index == null || drop.index === drop.from))) && (
-                                <span className="td-destination" role="status">
-                                  {target
-                                    ? '移至第 ' + (position + 1) + ' 位'
-                                    : drop.index == null
-                                      ? '松开取消'
-                                      : '原位置'}
-                                </span>
-                              )}
                               {multi ? (
                                 <input
                                   type="checkbox"
@@ -681,7 +692,7 @@ export default function create(React, { Button, Input }) {
                                 />
                               ) : (
                                 <>
-                                  {position >= 0 && canSort && (
+                                  {position >= 0 && (
                                     <span
                                       className="td-grip"
                                       title="拖到目标行，按 Esc 取消。也可在更多操作中上移、下移"
@@ -790,7 +801,7 @@ export default function create(React, { Button, Input }) {
                                             {t.work === 'review' ? '退回待办' : '取消领取'}
                                           </button>
                                         )}
-                                        {position >= 0 && canSort && (
+                                        {position >= 0 && (
                                           <>
                                             <button disabled={busy || !position} onClick={() => order(t, -1)}>
                                               上移
@@ -853,8 +864,8 @@ export default function create(React, { Button, Input }) {
           </p>
           <p>
             用 /hub-todo-plan 拆分目标，确认后可按清单顺序逐项执行。助手交付后，请在这里验收或退回。
-            新任务追加到队尾。清除筛选后可拖动待完成项，按插入线和序号松手，停在列表边缘可滚动，按 Esc
-            取消。也可用行尾菜单上移、下移。切换页面范围不会改变会话工具的默认范围。
+            新任务追加到队尾。清除筛选后可拖动待完成项，按插入线和序号松手，靠近上下边缘会沿箭头方向滚动，越靠边越快，移回中间停下，按
+            Esc 取消。也可用行尾菜单上移、下移。切换页面范围不会改变会话工具的默认范围。
           </p>
           <p>
             <strong>一次处理多条</strong>　可以说「帮我建两条待办，整理笔记、准备提纲」，

@@ -39,16 +39,20 @@ export function trackSort(event, list, from, preview, finish) {
     active = false,
     ended = false
   let x, y, frame, lastTime
+  let velocity = 0
+  let remaining = 0
+  let fraction = 0
   event.preventDefault()
   handle.setPointerCapture(pointerId)
 
   function end(commit = false) {
     if (ended) return
     ended = true
-    win.cancelAnimationFrame(frame)
+    stopScroll()
     win.removeEventListener('keydown', escape, true)
     win.removeEventListener('blur', cancel)
-    win.removeEventListener('scroll', update, true)
+    win.removeEventListener('scroll', layoutChanged, true)
+    win.removeEventListener('resize', layoutChanged)
     if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId)
     preview(null)
     finish(commit && active && index !== from ? index : null)
@@ -62,17 +66,54 @@ export function trackSort(event, list, from, preview, finish) {
     e.stopPropagation()
     end()
   }
+  function stopScroll() {
+    if (frame != null) win.cancelAnimationFrame(frame)
+    frame = lastTime = undefined
+    velocity = fraction = 0
+  }
+  function tick(time) {
+    frame = undefined
+    if (ended || !velocity) return
+    const dt = lastTime == null ? 16 : Math.min(32, Math.max(0, time - lastTime))
+    lastTime = time
+    // Carry fractional pixels between frames so shallow movement also works
+    // on screens that round scrollTop to whole pixels.
+    fraction += velocity * dt
+    const delta = Math.sign(velocity) * Math.min(remaining, Math.trunc(Math.abs(fraction)))
+    if (!delta) {
+      frame = win.requestAnimationFrame(tick)
+      return
+    }
+    fraction -= delta
+    const scroll = (element) => {
+      const before = element.scrollTop
+      element.scrollTop += delta
+      return element.scrollTop !== before
+    }
+    // A second scroll container may hide the last rows of the inner list.
+    if (scroll(list) || parents.some(({ element, scrollable }) => scrollable && scroll(element))) {
+      update()
+    } else {
+      stopScroll()
+      update(false, true)
+    }
+  }
   function move(e, release = false) {
     if (ended || e.pointerId !== pointerId) return
+    // A scroll may have landed between the last preview and pointerup.
+    // Keep the shown index for a stationary release, but always check bounds.
+    const keep = release && active && index != null && Math.abs(y - e.clientY) <= 3
     x = e.clientX
     y = e.clientY
     if (Math.abs(y - origin) >= 5) active = true
-    update()
+    update(keep)
     if (release) end(true)
   }
-  function update() {
+  function layoutChanged() {
+    update()
+  }
+  function update(keep = false, blocked = false) {
     if (!active || ended) return
-    win.cancelAnimationFrame(frame)
     const bounds = box.getBoundingClientRect()
     const viewport = list.getBoundingClientRect()
     let top = Math.max(0, viewport.top)
@@ -82,45 +123,53 @@ export function trackSort(event, list, from, preview, finish) {
       top = Math.max(top, clip.top)
       bottom = Math.min(bottom, clip.bottom)
     }
+    if (top >= bottom || bounds.bottom <= top || bounds.top >= bottom || !box.children.length) {
+      end()
+      return
+    }
+    const offset = list.scrollTop - viewport.top
+    const pad = Math.min(18, (bottom - top) / 2)
+    const clamp = (v, margin) => Math.max(top + margin, Math.min(bottom - margin, v))
     if (
-      top >= bottom ||
       x < bounds.left - 10 ||
       x > bounds.right + 10 ||
-      y < Math.max(top, bounds.top) - 10 ||
-      y > Math.min(bottom, bounds.bottom) + 10
+      y < top - 20 ||
+      y > bottom + 20 ||
+      clamp(y, 0) < bounds.top - 10 ||
+      clamp(y, 0) > bounds.bottom + 10
     ) {
       index = null
-      lastTime = undefined
-      preview({ from, index })
+      stopScroll()
+      preview({ from, index, badge: offset + clamp(y, pad) })
       return
     }
-    index = destination(box.children, from, y, index)
-    preview({ from, index })
-    const band = Math.min(40, (bottom - top) / 4)
-    const dy = y < top + band ? y - top - band : Math.max(0, y - bottom + band)
-    if (!dy || (dy < 0 ? bounds.top >= top : bounds.bottom <= bottom)) {
-      lastTime = undefined
-      return
+    if (keep) return
+    index = destination(box.children, from, clamp(y, 0), index)
+    const band = Math.min(64, (bottom - top) / 4)
+    const depth = Math.min(1, Math.max(0, 1 - Math.min(y - top, bottom - y) / band))
+    const sign = y < (top + bottom) / 2 ? -1 : 1
+    remaining = sign < 0 ? top - bounds.top : bounds.bottom - bottom
+    if (!depth || remaining < 0.5 || blocked) {
+      stopScroll()
+    } else {
+      if (Math.sign(velocity) !== sign) stopScroll()
+      velocity = sign * (0.055 + 0.78 * depth * depth)
+      // Scroll events and pointer moves must not starve a pending frame.
+      if (frame == null) frame = win.requestAnimationFrame(tick)
     }
-    // Keep scrolling under a stationary pointer. Measure again after scrolling,
-    // before painting the marker, even when pointermove events are coalesced.
-    frame = win.requestAnimationFrame((time) => {
-      if (ended) return
-      const dt = lastTime == null ? 16 : Math.min(32, time - lastTime)
-      lastTime = time
-      const delta = Math.sign(dy) * Math.max(1, Math.min(1, Math.abs(dy) / band) * dt * 0.65)
-      // If the inner list is already at its limit, the last rows may
-      // still be hidden by the surrounding settings page.
-      const scroll = (element) => {
-        const before = element.scrollTop
-        element.scrollTop += delta
-        return element.scrollTop !== before
-      }
-      if (scroll(list) || parents.some(({ element, scrollable }) => scrollable && scroll(element))) update()
+    const row = box.children[index].getBoundingClientRect()
+    const gap = index < from ? row.top : row.bottom
+    preview({
+      from,
+      index,
+      direction: Math.sign(velocity),
+      line: offset + clamp(gap, 2),
+      badge: offset + clamp((row.top + row.bottom) / 2, pad),
     })
   }
   win.addEventListener('keydown', escape, true)
   win.addEventListener('blur', cancel)
-  win.addEventListener('scroll', update, true)
+  win.addEventListener('scroll', layoutChanged, true)
+  win.addEventListener('resize', layoutChanged)
   return { move, cancel }
 }
