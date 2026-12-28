@@ -231,3 +231,48 @@ test('今天包含今日完成，逾期排除完成项，无期限可叠加状�
   assert.deepEqual(list('late'), ['甲', '丙'])
   assert.deepEqual(list('none', { filter: 'pending', query: '丁' }), ['丁'])
 })
+
+test('普通对话误传完整目标序列或参考项时明确纠正，不写入也不生成撤销', () => {
+  const { call, add, store, view } = fixture()
+  const a = add('甲'), b = add('乙'), c = add('丙')
+  const before = view()
+  const saved = store.saved
+  for (const [items, reason] of [[[c, a, b], 'all_selected'], [[b, a], 'block_in_place'], [[a], 'already_in_place']]) {
+    const result = call('reorder', reorder(before, items, 1), tool)
+    assert.equal(result.moved, false)
+    assert.equal(result.reason, reason)
+    assert.match(result.hint, /未改变/)
+    if (items.length > 1) assert.match(result.hint, /move_id.*move_revision.*参考项/)
+    assert.equal(store.saved, saved)
+    assert.deepEqual(view(), before)
+  }
+})
+
+test('单项移动只认目标 ID 和修订，旧队列、越权与混用均不写入，空操作保留撤销', () => {
+  const { call, add, store, view } = fixture()
+  const a = add('甲'), b = add('乙'), c = add('丙'), hidden = add('其他对话', other)
+  const one = (t, position = 1) => ({
+    move_id: t.id, move_revision: t.revision, position, queue_revision: view().queue_revision,
+  })
+  const args = one(c)
+  const saved = store.saved
+  for (const invalid of [
+    one(hidden), one(c, 4), one(c, 1.5), { ...args, move_revision: b.revision },
+    { ...args, scope: 'workspace' }, { ...args, unknown: true },
+  ]) assert.throws(() => call('reorder', invalid, tool))
+  for (const selection of [{}, {move_id: c.id}, {move_revision: c.revision}, {...args, ...batch([a])}]) {
+    const rejected = call('reorder', {position: 1, queue_revision: args.queue_revision, ...selection}, tool)
+    assert.equal(rejected.moved, false)
+    assert.equal(rejected.reason, 'invalid_selection')
+    assert.match(rejected.hint, /move_id.*move_revision.*items_json/)
+  }
+  assert.equal(store.saved, saved)
+  assert.deepEqual(call('reorder', args, tool), { moved: true, ids: [c.id], position: 1 })
+  assert.deepEqual(view().tasks.map(t => t.title), ['丙','甲','乙'])
+  assert.throws(() => call('reorder', args, tool))
+  const token = view().sortUndo
+  assert.equal(call('reorder', one(view().tasks[0]), tool).reason, 'already_in_place')
+  assert.deepEqual(view().sortUndo, token)
+  call('undo-sort', token)
+  assert.deepEqual(view().tasks.map(t => t.title), ['甲','乙','丙'])
+})

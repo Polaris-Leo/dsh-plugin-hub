@@ -543,7 +543,7 @@ test('规划技能提供排序冷启动与单工具加载示例，加载目标�
   const { content, loads } = await installedTodoSkill(env, 'plan')
   assert.ok(loads.some((names) => names.join() === 'hub_todo_list,hub_todo_reorder'))
   assert.ok(loads.some((names) => names.join() === 'hub_todo_reorder'))
-  for (const field of ['queue_revision', 'items_json', 'position']) assert.ok(content.includes(field))
+  for (const field of ['queue_revision', 'items_json', 'position', 'move_id', 'move_revision', 'hint']) assert.ok(content.includes(field))
   assert.match(content, /不.*重试|不.*重发/)
 })
 for (const id of ['daily-plan', 'weekly']) {
@@ -680,4 +680,33 @@ test('停用再启用不会继承先前注册的待加载请求', async t => {
   await env.change('enable')
   await call(a, 'list')
   assert.equal(requests.length, 0)
+})
+
+test('实际注册的排序工具支持单项，误选和混用的纠正信息能穿过 Worker', async (t) => {
+  const { change, tools, tool, call } = await setup(t)
+  await change('install')
+  const def = tools.get('hub_todo_reorder')
+  assert.deepEqual(def.parameters.required.sort(), ['position', 'queue_revision'])
+  for (const key of ['move_id', 'move_revision', 'items_json']) {
+    assert.equal(def.parameters.properties[key].type, 'string')
+    assert.ok(def.description.includes(key))
+  }
+  assert.match(def.description, /只选乙/)
+  for (const title of ['甲', '乙', '丙']) await tool('create', { title, due: '' })
+  const { tasks, queue_revision } = await tool('list')
+  const [a, b, c] = tasks.map(({ id, revision }) => ({ id, revision }))
+  const single = { queue_revision, position: 1, move_id: c.id, move_revision: c.revision }
+  for (const items of [[c, a, b], [b, a]]) {
+    const items_json = JSON.stringify(items)
+    const result = await tool('reorder', { queue_revision, position: 1, items_json })
+    assert.equal(result.moved, false)
+    assert.match(result.hint, /参考项/)
+    assert.equal((await tool('reorder', { ...single, items_json })).reason, 'invalid_selection')
+  }
+  assert.equal((await call('list', {})).sortUndo, undefined)
+  assert.equal((await tool('reorder', single)).moved, true)
+  const ui = await call('list', {})
+  assert.deepEqual(ui.tasks.map(t => t.title), ['丙', '甲', '乙'])
+  await call('undo-sort', ui.sortUndo)
+  assert.deepEqual((await tool('list')).tasks.map(t => t.title), ['甲', '乙', '丙'])
 })

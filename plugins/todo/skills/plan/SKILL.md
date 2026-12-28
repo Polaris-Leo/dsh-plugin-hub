@@ -8,7 +8,11 @@
 - 只有宿主明确报告 deferred and not yet loaded 且确认未执行时，才可在授权内补加载一次，重新读取清单并核对目标后操作。其他错误、队列冲突、超时或写入结果不确定时停止说明，不自动重试，不重复写入。
 
 ## 调整已有顺序
-明确要求排序时，先用 hub_todo_list 读取清单和 queue_revision。只计 completedAt 为空且没有 work 的项。重名或位置不明先询问。调用一次 hub_todo_reorder，传 scope、最新 queue_revision、items_json（1 至 20 个含最新 id 与 revision 的对象组成的 JSON 数组字符串）和 position（移动后首项的序号，从 1 开始）。多项保持队列原序。先从队列取出所选项，再定位参考项。置首为 1，置尾为剩余项数加 1。成功后按同范围重读核对顺序；回读失败只报告未核实。排序不代表领取或执行。
+明确要求排序时，先用 hub_todo_list 读取清单和 queue_revision。只计 completedAt 为空且没有 work 的项。重名或位置不明先询问。调用一次 hub_todo_reorder，传相同 scope、最新 queue_revision、position 和以下两种选择方式之一。
+- 单项只传移动项的 move_id（id）和 move_revision（revision），省略 items_json。例：甲乙丙中把丙放到甲前，只选丙，position 为 1。
+- 明确一起移动多项才传 items_json（最多 20 个含最新 id 与 revision 的对象组成的 JSON 数组字符串），省略单项参数。组内保持队列原序。不要传参考项或完整目标排列。
+- position 是移动后首个所选项的序号，从 1 开始。先取出所选项，再定位参考项。置首为 1，置尾为剩余项数加 1。
+- moved 为 false 时顺序未改变，按 reason 和 hint 说明原因与纠正方式，不自动重试。返回后同范围重读核对，未达到目标时明确说明，回读失败只报告未核实。排序不代表领取或执行。
 
 ## 规划与执行
 先明确目标、完成标准与范围。用 hub_todo_list 核对已有任务，展示有先后顺序、能独立验收的步骤和范围。仅要求规划时到此停止。用户确认写入后才按需加载并调用 hub_todo_batch_create，items_json 每批最多 20 条，每项只含 title 和 due，未指定期限传空字符串。

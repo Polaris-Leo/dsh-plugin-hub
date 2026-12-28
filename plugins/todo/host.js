@@ -65,6 +65,32 @@ function batchRows(action, args, keys = changes[action]) {
   return rows
 }
 
+// The framework only exposes flat parameters. Keep legacy single-row batches valid.
+function toolSelection(selection) {
+  if (matches(selection, ['move_id', 'move_revision']))
+    return [{ id: selection.move_id, revision: selection.move_revision }]
+  if (Object.keys(selection).some((k) => !['move_id', 'move_revision', 'items_json'].includes(k)))
+    throw Error('Invalid selection')
+  if (matches(selection, ['items_json'])) return batchRows('reorder', selection, ['id', 'revision'])
+}
+
+function unchanged(size, count, position) {
+  if (count === 1)
+    return {
+      moved: false,
+      reason: 'already_in_place',
+      hint: `顺序未改变。该项已在第 ${position} 位。若与目标不符，请重新核对待完成队列和移动后的序号。`,
+    }
+  const all = count === size
+  const why = all ? '选中了整个队列，组内保持原序。' : `选中的 ${count} 项已从第 ${position} 位起连续排列。`
+  return {
+    moved: false,
+    reason: all ? 'all_selected' : 'block_in_place',
+    hint: '顺序未改变。' + why +
+      '请同范围重读清单。移动一项只传该项的 move_id 和 move_revision，不选参考项，不传目标排列。不要自动重试。',
+  }
+}
+
 function clearWork({ work, result, claimedBy, ...task }) {
   return { ...task, completedAt: null, reopenKey: randomUUID() }
 }
@@ -218,9 +244,15 @@ export function activate(store) {
       const queue = queueOf()
       const { position, queue_revision, ...selection } = args
       if (queue_revision !== queueRevision(key, queue)) throw Error('Queue changed')
-      const refs = batchRows('reorder', selection, ['id', 'revision'])
+      const refs = ui ? batchRows('reorder', selection, ['id', 'revision']) : toolSelection(selection)
+      if (!refs) return {
+        moved: false,
+        reason: 'invalid_selection',
+        hint: '顺序未改变。单项请同时传 move_id 和 move_revision，多项用 items_json。两种方式只能选一种，不要自动重试。',
+      }
       const { order, ids } = moveBlock(queue, refs, position)
-      return commitOrder(queue, order, ids)
+      const result = commitOrder(queue, order, ids)
+      return !ui && !result.moved ? unchanged(queue.length, ids.length, position) : result
     }
     if (method === 'sort' && ui) {
       const queue = queueOf()
