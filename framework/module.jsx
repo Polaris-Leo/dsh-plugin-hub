@@ -1,7 +1,7 @@
 import identity from './identity.json' with { type: 'json' }
 import * as React from 'react'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
-import { switchable, retained } from './view.js'
+import { switchable, retained, issueLabels } from './view.js'
 import { dataKey, deliver } from './live.js'
 import { bindSessionCall } from './session-view.js'
 import { Artwork, Icon } from './icons.jsx'
@@ -143,6 +143,7 @@ export function Workspace({ connection, feed, market, active, items, switchTo, b
   const choices = switchable(items)
   const pages = retained(opened, items)
   const current = choices.find((r) => r.id === active)
+  const failed = items.find((r) => r.id === active && r.broken)
   if (current && !pages.some((r) => r.id === active)) pages.push(current)
   React.useEffect(() => {
     keep((prev) => {
@@ -224,7 +225,14 @@ export function Workspace({ connection, feed, market, active, items, switchTo, b
         </header>
       )}
       {active && problem && <p role="status">{problem}</p>}
-      {active && !current && <p role="alert">此子插件已停用或卸载，请切换其他子插件或返回列表。</p>}
+      {active && !current && (
+        <p role="alert">
+          {failed
+            ? '「' + failed.title + '」' + (issueLabels[failed.issue] || '加载异常') +
+              (failed.canReload ? '，请到「已安装」重新加载。' : '，请到「已安装」检查详情。')
+            : '此子插件已停用或卸载，请切换其他子插件或返回列表。'}
+        </p>
+      )}
       {pages.map((row) => (
         <ModulePage
           key={row.id + row.localRevision}

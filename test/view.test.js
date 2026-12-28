@@ -110,3 +110,11 @@ test('切换器只列出已启用的界面，隐藏工具、技能和异常模�
   )
   assert.deepEqual(retained([ui, service], [{ ...ui, localRevision: 'b' }, service]), [service])
 })
+
+test('只为可恢复的本地异常提供重新加载，市场更新优先', () => {
+  const failed = { ...rows[0], status: 'broken', broken: true, canReload: true }
+  assert.equal(primary(failed, true), 'reload')
+  assert.equal(primary({ ...failed, canReload: false }, true), null)
+  assert.equal(primary({ ...failed, status: 'update' }, true), 'update')
+  assert.equal(primary({ ...failed, managed: false }, true), null)
+})

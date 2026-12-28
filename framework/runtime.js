@@ -73,16 +73,16 @@ export class Service {
         }
       } else this.pending.get(id)?.(ok, value)
     })
-    this.worker.on('error', () => this.stop())
-    this.worker.on('exit', () => this.stop())
+    this.worker.on('error', () => this.stop('exited'))
+    this.worker.on('exit', () => this.stop('exited'))
     this.ready = this.request()
   }
   request(method, args, invocation) {
     check(!this.paused, '正在切换模块版本，请稍后重试。')
-    check(!this.stopping, '后台服务已停止，请停用后重新启用。')
+    check(!this.stopping, '后台服务已停止，请到「已安装」重新加载。')
     const id = this.seq++
     return new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => this.stop(), 10000)
+      const timeout = setTimeout(() => this.stop('timeout'), 10000)
       this.pending.set(id, (ok, value) => {
         clearTimeout(timeout)
         this.pending.delete(id)
@@ -92,12 +92,14 @@ export class Service {
       if (id) this.worker.postMessage({ id, method, args, invocation })
     })
   }
-  stop() {
+  stop(issue = 'exited') {
     if (!this.stopping) {
+      this.issue = issue
       this.stopping = this.worker.terminate()
-      this.notify?.('library')
-      this.notify = undefined
       for (const finish of this.pending.values()) finish(false)
+      const notify = this.notify
+      this.notify = undefined
+      notify?.('library')
     }
     return this.stopping
   }

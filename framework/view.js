@@ -13,16 +13,28 @@ export const actions = {
   update: '更新',
   enable: '启用',
   disable: '停用',
+  reload: '重新加载',
   remove: '卸载',
   open: '打开',
   pin: '置顶',
   unpin: '取消置顶',
 }
 export const reasons = {
-  broken: '模块加载异常。可先停用再启用，或卸载后重新安装。',
+  broken: '请在「已安装」中检查子插件的运行状态。',
   repacked: '仓库替换了相同版本的内容。已保留本地版本，等待作者提高版本号。',
   ahead: '本地版本高于仓库版本，市场不会自动降级。',
   orphan: '当前目录中没有此版本，仍可管理本地安装。',
+}
+export const issueLabels = {
+  timeout: '后台请求超时',
+  exited: '后台已退出',
+  startup: '启动或注册失败',
+  damaged: '本地安装包损坏',
+}
+export function issueHelp(row) {
+  if (row.issue === 'damaged') return '安装记录未通过校验。请保留数据，卸载后从可信市场重新安装。'
+  if (!row.canReload) return reasons.broken
+  return '重新加载只使用本地安装包，保留已保存的数据。未完成的请求不会自动重试，请先核对结果。'
 }
 function matches(items, query) {
   const q = query.trim().toLowerCase()
@@ -58,7 +70,7 @@ export function primary(r, canOpen) {
   if (r.status === 'new') return 'install'
   if (!r.managed) return null
   if (r.status === 'update' && r.removable) return 'update'
-  if (r.broken || r.status === 'broken') return null
+  if (r.broken || r.status === 'broken') return r.canReload && r.enabled ? 'reload' : null
   if (!r.enabled) return r.removable === false ? null : 'enable'
   return canOpen && hasPanel(r) ? 'open' : null
 }

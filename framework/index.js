@@ -35,7 +35,12 @@ async function atomic(path, bytes) {
     await unlink(temp).catch(() => {})
   }
 }
-const revision = (record) => digest(JSON.stringify([record.item.id, record.item.sha256, record.enabled]))
+// A recovered worker must reject callbacks held by the old panel, even at the same version.
+const revision = (record, service) => {
+  const fields = [record.item.id, record.item.sha256, record.enabled]
+  if (service?.recoveryId) fields.push(service.recoveryId)
+  return digest(JSON.stringify(fields))
+}
 export class Hub {
   events = new Changes()
   running = new Map()
@@ -111,7 +116,7 @@ export class Hub {
     check(validId(id))
     return join(this.dir, 'data', id + '.json')
   }
-  async prepare(record) {
+  async prepare(record, recovering = false) {
     if (!record?.enabled) return
     const { tools, skills } = contributions(record)
     if (tools.length || skills.length) check(this.extensions, '当前宿主不支持工具和技能。')
@@ -130,9 +135,18 @@ export class Hub {
     const service = new Service(record.data.host, record.item.sha256, storage)
     await service.ready
     const id = record.item.id
-    const localRevision = revision(record)
+    if (recovering) service.recoveryId = randomUUID()
+    const localRevision = revision(record, service)
     service.notify = (type) => {
       if (this.running.get(id) !== service || this.closed) return
+      // swap() removes the old instance before stopping it. Only a live failure gets here.
+      if (type === 'library') {
+        try {
+          this.extensions?.replace(id)
+        } catch {
+          // An exception in host cleanup must not escape the worker's exit handler.
+        }
+      }
       this.events.publish(type === 'data' ? { type, id, localRevision } : { type })
     }
     return service
@@ -146,19 +160,25 @@ export class Hub {
     }
     await previous?.stop()
   }
+  async loadInstalled(record, signal = idle, recovering = false) {
+    const id = record.item.id
+    let worker
+    try {
+      worker = await this.prepare(record, recovering)
+      signal.throwIfAborted()
+      check(!this.closed && !worker?.stopping, changed)
+      this.extensions?.replace(id, record, worker)
+      await this.swap(id, worker)
+    } catch (error) {
+      await worker?.stop()
+      throw error
+    }
+  }
   async start() {
-    for (const [id, r] of await this.inventory()) {
+    for (const r of (await this.inventory()).values()) {
       if (this.closed) return
-      if (r.enabled) {
-        let worker
-        try {
-          worker = await this.prepare(r)
-          if (!this.closed) this.extensions?.replace(id, r, worker)
-          await this.swap(id, worker)
-        } catch {
-          await worker?.stop()
-        }
-      }
+      // A failed module remains visible for manual recovery and cannot block its siblings.
+      if (r.enabled) await this.loadInstalled(r).catch(() => {})
     }
   }
   async dispose() {
@@ -177,13 +197,16 @@ export class Hub {
       ((hasExtensions && !this.extensions?.has(r)) ||
         (background && (!service || service.stopping || service.hash !== r.item.sha256)))
     const broken = !!(r.broken || failed)
+    const issue = r.broken ? 'damaged' : failed ? service?.issue || 'startup' : undefined
     return {
       pinned: !!r.pinned,
       managed: true,
       removable: true,
       enabled: r.enabled,
       installed: r.item.version,
-      localRevision: revision(r),
+      localRevision: revision(r, service),
+      issue,
+      canReload: !!(failed && !r.broken && (!service || service.stopping)),
       broken,
       installedType: r.item.type,
       installedCapabilities: caps,
@@ -235,7 +258,7 @@ export class Hub {
   }
   async active(input) {
     const r = await this.record(input?.id)
-    check(!this.closed && r.enabled && revision(r) === input.localRevision, changed)
+    check(!this.closed && r.enabled && revision(r, this.running.get(r.item.id)) === input.localRevision, changed)
     return r
   }
   async open(input) {
@@ -251,7 +274,7 @@ export class Hub {
     const service = this.running.get(r.item.id)
     check(
       service && service.hash === r.item.sha256 && typeof input.method === 'string',
-      '该服务未运行，请在市场中重新启用。',
+      '该服务未运行，请到「已安装」检查状态。',
     )
     const invocation = r.item.capabilities?.context === true
       ? uiInvocation(this.extensions?.ctx, input.context)
@@ -286,7 +309,7 @@ export class Hub {
         return '仓库已连接。'
       }
       check(
-        ['install', 'update', 'remove', 'disable', 'enable', 'pin', 'unpin'].includes(action) &&
+        ['install', 'update', 'remove', 'disable', 'enable', 'pin', 'unpin', 'reload'].includes(action) &&
           validId(input?.id),
         '不支持该操作。',
       )
@@ -310,7 +333,16 @@ export class Hub {
         note = (action === 'install' ? '已安装 ' : '已更新 ') + item.title + ' v' + item.version + '。'
       } else {
         const r = await this.record(id)
-        check(revision(r) === input.localRevision, changed)
+        check(revision(r, this.running.get(r.item.id)) === input.localRevision, changed)
+        if (action === 'reload') {
+          check(this.localState(r).canReload, '仅可重新加载已启用且运行异常的子插件，请刷新状态。')
+          // Wait for any in-flight disk write to finish before the new worker takes its snapshot.
+          await this.running.get(id)?.stopping
+          signal.throwIfAborted()
+          check(!this.closed, changed)
+          await this.loadInstalled(r, signal, true)
+          return '已重新加载 ' + r.item.title + '。请核对上次操作结果。'
+        }
         if (action === 'remove') {
           await unlink(this.path(id))
           this.extensions?.replace(id)
@@ -353,6 +385,7 @@ export class Hub {
         try {
           check(!this.closed, changed)
           signal.throwIfAborted()
+          check(!service?.stopping, '后台启动后退出，未切换版本。')
           this.extensions?.replace(id, next, service)
         } catch (e) {
           if (previous) {
