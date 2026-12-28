@@ -517,6 +517,7 @@
   max-width: 100%;
 }
 .td-groups {
+  position: relative;
   max-height: max(240px, 54vh);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -595,8 +596,9 @@
   cursor: grabbing;
   user-select: none;
 }
-.td-sorting .td-group-pending li {
-  position: relative;
+.td-sorting {
+  scroll-behavior: auto;
+  overflow-anchor: none;
 }
 .td-app .td-source {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -605,28 +607,23 @@
 .td-source .td-grip {
   color: inherit;
 }
-.td-before::before,
-.td-after::before {
-  content: '';
+.td-insertion,
+.td-destination {
   position: absolute;
-  left: 2px;
-  right: 2px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  z-index: 1;
+}
+.td-insertion {
+  left: 6px;
+  right: 6px;
   height: 3px;
   background: var(--accent);
   border-radius: 2px;
-  pointer-events: none;
-}
-.td-before::before {
-  top: 0;
-}
-.td-after::before {
-  bottom: 0;
 }
 .td-destination {
-  position: absolute;
-  right: 5px;
-  top: 50%;
-  transform: translateY(-50%);
+  right: 10px;
+  line-height: 18px;
   border-radius: 6px;
   padding: 3px 9px;
   font-size: 12px;
@@ -635,8 +632,6 @@
   color: var(--accent);
   background: light-dark(#fff, #20232a);
   box-shadow: 0 0 0 1px var(--accent);
-  pointer-events: none;
-  z-index: 1;
 }
 .td-app .td-picked {
   background: color-mix(in srgb, var(--accent) 8%, transparent);

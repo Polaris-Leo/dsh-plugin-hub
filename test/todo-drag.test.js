@@ -30,7 +30,8 @@ function fixture(heights = Array(6).fill(50), height = 300, outerHeight = height
     }),
   }
   const listeners = new Map()
-  let frame,
+  let scheduled = 0,
+    frame,
     captured = false
   const win = {
     innerHeight: 500,
@@ -42,7 +43,7 @@ function fixture(heights = Array(6).fill(50), height = 300, outerHeight = height
     },
     requestAnimationFrame(fn) {
       frame = fn
-      return 1
+      return ++scheduled
     },
     cancelAnimationFrame() {
       frame = null
@@ -86,7 +87,23 @@ function fixture(heights = Array(6).fill(50), height = 300, outerHeight = height
     assert(!captured && !frame && !listeners.size)
     assert.equal(previews.at(-1), null)
   }
-  return { rows, list, parent, start, previews, finishes, listeners, cleaned, tick: (t) => frame(t) }
+  return {
+    rows,
+    list,
+    parent,
+    start,
+    previews,
+    finishes,
+    listeners,
+    cleaned,
+    scheduled: () => scheduled,
+    pending: () => !!frame,
+    tick: (t) => {
+      const fn = frame
+      frame = null
+      fn(t)
+    },
+  }
 }
 
 test('跨行直达目标，行高中点上下几像素不改变落点，空隙两侧含义一致', () => {
@@ -103,7 +120,8 @@ test('预览和释放在分界处抗抖动，快速松手也按最后有效坐�
   const { start, previews, finishes, cleaned } = fixture()
   const a = start(5)
   a.move(28)
-  assert.deepEqual(previews.at(-1), { from: 5, index: 0 })
+  assert.equal(previews.at(-1).index, 0)
+  assert.equal(previews.at(-1).from, 5)
   a.move(41, true)
   a.cancel()
   const b = start(0)
@@ -154,4 +172,117 @@ test('内层已至底部时，外层裁切区域仍可滚动，越界停止滚�
   move(260, true)
   assert.deepEqual(finishes, [null])
   cleaned()
+})
+
+test('长列表的密集指针和滚动事件复用同一待执行帧，退出边缘立即停止', () => {
+  const f = fixture(Array(60).fill(50), 240)
+  const { move } = f.start(0)
+  move(237)
+  for (let i = 0; i < 20; i++) {
+    move(237 + (i % 2))
+    f.listeners.get('scroll')()
+  }
+  assert.equal(f.scheduled(), 1)
+  f.tick(16)
+  assert(f.list.scrollTop > 0)
+  move(120)
+  assert(!f.pending())
+  move(120, true)
+  f.cleaned()
+})
+test('边缘停留速度随深度变化，浅区精调，深区跨行，轻微越界仍能松手', () => {
+  const travel = (y) => {
+    const f = fixture(Array(60).fill(50), 240)
+    const { move } = f.start(0)
+    move(y)
+    for (let i = 0; i < 25 && f.pending(); i++) f.tick(i * 16)
+    const target = f.previews.at(-1).index
+    move(y, true)
+    f.cleaned()
+    assert.equal(f.finishes[0], target)
+    return f.list.scrollTop
+  }
+  const shallow = travel(195)
+  const deep = travel(238)
+  assert(shallow > 0 && shallow < deep / 3)
+  assert(deep > 230)
+  assert(travel(255) >= deep)
+})
+test('待完成组之后还有其他分组，自动滚动精确停在本组末尾且不钻入下一组', () => {
+  const f = fixture([50, 50, 50, 50, 50, 53], 300)
+  const { move } = f.start(0)
+  move(299)
+  f.tick(16)
+  assert.equal(f.list.scrollTop, 3)
+  assert(!f.pending())
+  move(299, true)
+  assert.deepEqual(f.finishes, [5])
+  f.cleaned()
+})
+test('上下边缘遇到半行时插入线和序号保持可见，越界取消不提交', () => {
+  const f = fixture(Array(30).fill(50), 225)
+  const { move } = f.start(1)
+  move(222)
+  const down = f.previews.at(-1)
+  assert.equal(down.index, 4)
+  assert(down.line <= 224 && down.badge <= 207)
+  assert.equal(down.direction, 1)
+  f.list.scrollTop = 75
+  move(3)
+  const up = f.previews.at(-1)
+  assert.equal(up.index, 1)
+  assert(up.badge >= 93)
+  assert.equal(up.direction, -1)
+  move(-60)
+  assert(!f.pending())
+  move(-60, true)
+  assert.deepEqual(f.finishes, [null])
+  f.cleaned()
+})
+test('指针停止后延迟的滚动事件不能让松手落点跳到未展示的下一行', () => {
+  const f = fixture(Array(60).fill(50), 240)
+  const { move } = f.start(0)
+  move(238)
+  const shown = f.previews.at(-1).index
+  f.list.scrollTop += 32
+  move(239, true)
+  assert.equal(f.finishes[0], shown)
+  f.cleaned()
+})
+test('持续按住略越过边缘，滚到末项不会变成取消，反向回到首项后不再滚动', () => {
+  const f = fixture(Array(80).fill(52), 260)
+  const { move } = f.start(2)
+  const hold = (y) => {
+    move(y)
+    let i = 0
+    while (f.pending() && i < 700) {
+      f.tick(i++ * 16)
+      f.listeners.get('scroll')()
+    }
+    assert(i > 200 && i < 700)
+    return f.previews.at(-1)
+  }
+  const last = hold(275)
+  assert.equal(last.index, 79)
+  assert.equal(last.direction, 0)
+  assert.equal(f.list.scrollTop, 3900)
+  const first = hold(-15)
+  assert.equal(first.index, 0)
+  assert.equal(first.direction, 0)
+  assert.equal(f.list.scrollTop, 0)
+  move(-15, true)
+  assert.deepEqual(f.finishes, [0])
+  f.cleaned()
+})
+test('屏幕刷新频率变化时相同停留时长的滚动量接近，失焦取消待执行帧', () => {
+  const distance = (hz) => {
+    const f = fixture(Array(100).fill(47), 240)
+    const { move } = f.start(0)
+    move(223)
+    for (let i = 0; i <= hz; i++) f.tick((1000 * i) / hz)
+    f.listeners.get('blur')()
+    f.cleaned()
+    return f.list.scrollTop
+  }
+  assert(Math.abs(distance(60) - distance(120)) <= 1)
 })
