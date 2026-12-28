@@ -38,17 +38,33 @@ export function trackSort(event, list, from, preview, finish) {
   let index = from,
     active = false,
     ended = false
-  let x, y, frame, lastTime
+  let x, y, frame, lastTime, releaseTimer
   let velocity = 0
   let remaining = 0
   let fraction = 0
   event.preventDefault()
-  handle.setPointerCapture(pointerId)
+  // Capture can be refused when a very fast mouse press has already ended.
+  // Window capture-phase listeners below still see releases on other elements.
+  try {
+    handle.setPointerCapture(pointerId)
+  } catch (error) {
+    if (error.name !== 'NotFoundError') throw error
+  }
+
+  const pointerEvents = {
+    pointermove: onMove,
+    pointerup: onUp,
+    pointercancel: cancel,
+    lostpointercapture: lost,
+    pointerdown: cancel,
+  }
 
   function end(commit = false) {
     if (ended) return
     ended = true
     stopScroll()
+    if (releaseTimer != null) win.clearTimeout(releaseTimer)
+    for (const [name, fn] of Object.entries(pointerEvents)) win.removeEventListener(name, fn, true)
     win.removeEventListener('keydown', escape, true)
     win.removeEventListener('blur', cancel)
     win.removeEventListener('scroll', layoutChanged, true)
@@ -59,6 +75,26 @@ export function trackSort(event, list, from, preview, finish) {
   }
   function cancel(e) {
     if (e?.pointerId == null || e.pointerId === pointerId) end()
+  }
+  // Some native drags report buttons=0 or lose capture just before pointerup.
+  // Freeze the preview. Only the actual up may commit, never a timeout or hover.
+  function awaitRelease() {
+    if (releaseTimer != null || ended) return
+    stopScroll()
+    releaseTimer = win.setTimeout(() => end(), 250)
+  }
+  function lost(e) {
+    if (e.pointerId !== pointerId) return
+    if (e.pointerType === 'mouse' && e.buttons === 0) awaitRelease()
+    else end()
+  }
+  function onMove(e) {
+    if (e.pointerId !== pointerId || releaseTimer != null) return
+    if (e.pointerType === 'mouse' && e.buttons === 0) awaitRelease()
+    else move(e)
+  }
+  function onUp(e) {
+    move(e, true)
   }
   function escape(e) {
     if (e.key !== 'Escape') return
@@ -106,11 +142,11 @@ export function trackSort(event, list, from, preview, finish) {
     x = e.clientX
     y = e.clientY
     if (Math.abs(y - origin) >= 5) active = true
-    update(keep)
+    update(keep, release)
     if (release) end(true)
   }
   function layoutChanged() {
-    update()
+    if (releaseTimer == null) update()
   }
   function update(keep = false, blocked = false) {
     if (!active || ended) return
@@ -167,9 +203,10 @@ export function trackSort(event, list, from, preview, finish) {
       badge: offset + clamp((row.top + row.bottom) / 2, pad),
     })
   }
+  for (const [name, fn] of Object.entries(pointerEvents)) win.addEventListener(name, fn, true)
   win.addEventListener('keydown', escape, true)
   win.addEventListener('blur', cancel)
   win.addEventListener('scroll', layoutChanged, true)
   win.addEventListener('resize', layoutChanged)
-  return { move, cancel }
+  return { cancel }
 }
