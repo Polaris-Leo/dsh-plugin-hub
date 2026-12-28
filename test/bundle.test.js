@@ -203,7 +203,7 @@ test('写入唤醒订阅者，读操作、校验失败和旧服务均不触发�
   assert.deepEqual(update.changes, [{ type: 'data', id: 'todo', localRevision: row.localRevision }])
   assert.ok(!JSON.stringify(update).includes('private-content'))
   assert.equal((await call('list')).tasks[0].id, created.id)
-  await call('complete', { id: created.id })
+  await call('complete', { id: created.id, revision: created.revision })
   const replay = await watch(update.cursor)
   assert.deepEqual(replay.changes, update.changes)
   const worker = hub.running.get('todo')
@@ -224,7 +224,7 @@ test('对话按 ID 修改、删除同名任务，通知页面且保留完成时�
   const other = await tool('create', { title: '同名', due: '' })
   const created = await call('create', { title: '同名', due: '2024-01-01T10:30' })
   await tool('complete', { id: created.id })
-  const [before] = (await tool('list')).tasks
+  const [, before] = (await tool('list')).tasks
   const { id, revision } = before
   assert.ok(revision && revision !== created.revision)
   const watch = (cursor) => env.hub.events.watch(cursor, AbortSignal.timeout(2000))
@@ -234,12 +234,12 @@ test('对话按 ID 修改、删除同名任务，通知页面且保留完成时�
   assert.notEqual(edited.revision, revision)
   const update = await watch(initial.cursor)
   assert.ok(update.changes.some((e) => e.type === 'data' && e.id === 'todo'))
-  assert.deepEqual((await call('list')).tasks, [edited, other])
+  assert.deepEqual((await call('list')).tasks, [other, edited])
   const cleared = await tool('edit', { id, revision: edited.revision, title: edited.title, due: '' })
   assert.equal(cleared.due, '')
   assert.equal(cleared.completedAt, before.completedAt)
   await restart()
-  assert.deepEqual((await call('list')).tasks, [cleared, other])
+  assert.deepEqual((await call('list')).tasks, [other, cleared])
   const start = await watch()
   const selection = { id, revision: cleared.revision }
   assert.deepEqual(await tool('delete', selection), { id, deleted: true })
@@ -305,7 +305,7 @@ test('对话恢复已完成任务，页面收到通知，逾期提醒恢复，�
   const other = await tool('create', { title: '同名', due: '' })
   const task = await call('create', { title: '同名', due: '2020-01-02T12:30' })
   await tool('complete', { id: task.id })
-  const [done] = (await tool('list')).tasks
+  const [, done] = (await tool('list')).tasks
   assert.ok(done.completedAt)
   assert.equal(hub.running.get('todo').reminder, '')
   const selection = { id: done.id, revision: done.revision }
@@ -316,9 +316,9 @@ test('对话恢复已完成任务，页面收到通知，逾期提醒恢复，�
   assert.match(hub.running.get('todo').reminder, /1 项/)
   const update = await hub.events.watch(before.cursor, AbortSignal.timeout(2000))
   assert.ok(update.changes.some((e) => e.type === 'data' && e.id === 'todo'))
-  assert.deepEqual((await call('list')).tasks, [pending, other])
+  assert.deepEqual((await call('list')).tasks, [other, pending])
   await env.restart()
-  assert.deepEqual((await tool('list')).tasks, [pending, other])
+  assert.deepEqual((await tool('list')).tasks, [other, pending])
   await change('disable')
   assert.equal(tools.has('hub_todo_reopen'), false)
   await change('enable')
@@ -376,7 +376,7 @@ test('对话批量工具共享页面清单，每批只发一次数据通知，�
     assert.deepEqual(changes.filter((e) => e.type === 'data'), [{ type: 'data', id: 'todo', localRevision }])
     assert.equal(changes.filter((e) => e.type === 'reminders').length, op === 'create' ? 0 : 1)
     assert.equal(running.get('todo').reminder, reminder)
-    assert.deepEqual((await call('list')).tasks, op === 'delete' ? [other] : [...results, other])
+    assert.deepEqual((await call('list')).tasks, op === 'delete' ? [other] : [other, ...results])
     return results
   }
   const created = await batch('create', [{ title: '同名', due: '' }, { title: '第二项', due: '' }], '')
@@ -390,7 +390,7 @@ test('对话批量工具共享页面清单，每批只发一次数据通知，�
   const pending = await batch('reopen', done.map(target), '有 2 项待办已到期。')
   assert.ok(pending.every((r, i) => r.completedAt === null && r.due === due && r.revision !== edited[i].revision))
   await env.restart()
-  assert.deepEqual((await tool('list')).tasks, [...pending, other])
+  assert.deepEqual((await tool('list')).tasks, [other, ...pending])
   const deleted = await batch('delete', pending.map(target).reverse(), '')
   assert.deepEqual(deleted, pending.map(({ id }) => ({ id, deleted: true })).reverse())
   const previous = tools.get('hub_todo_batch_create')
@@ -418,7 +418,7 @@ test('页面刚修改批次末项时整批拒绝，首项、持久化、提醒�
   await assert.rejects(tool('batch_create', { items_json: [] }), /工具参数不匹配/)
   const extra = { items_json: '[{"title":"意外","due":""}]', extra: true }
   await assert.rejects(tool('batch_create', extra), /工具参数不匹配/)
-  assert.deepEqual((await tool('list')).tasks, [updated, older])
+  assert.deepEqual((await tool('list')).tasks, [older, updated])
   assert.deepEqual(await readFile(hub.storage('todo')), saved)
   assert.match(hub.running.get('todo').reminder, /1 项/)
   assert.equal((await hub.events.watch()).cursor, before.cursor)

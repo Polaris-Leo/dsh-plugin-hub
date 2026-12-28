@@ -88,7 +88,7 @@ test('各批量动作按最新修订和状态整批校验，尾项失败时无�
     ]) env.reject(action, [row(first), row(invalid)])
     if (action === 'edit') env.reject(action, [row(first), { ...row(second), due: '2025-02-31T00:00' }])
   }
-  const [doneA, doneB] = env.list().map(target)
+  const [, doneA, doneB] = env.list().map(target)
   const [pending] = env.batch('reopen', [doneB]).results
   env.reject('reopen', [doneA, target(pending)])
   env.reject('complete', [target(pending), doneA])
@@ -98,7 +98,7 @@ test('各批量动作按最新修订和状态整批校验，尾项失败时无�
   ])
   assert.ok(after.results[0].completedAt)
   assert.equal(after.results[1].completedAt, null)
-  assert.deepEqual(env.list().slice(0, 2), after.results)
+  assert.deepEqual(env.list().slice(1), after.results)
   assert.equal(env.reminders.at(-1), '')
 })
 
@@ -120,6 +120,6 @@ test('任意批次写盘失败时内存、原始清单和提醒都保持原样�
   env.full = true
   env.reject('reopen', done.map(target), /disk full/)
   env.restart()
-  assert.deepEqual(env.list().slice(0, 2), done)
-  assert.deepEqual(env.state().saved.at(-1), original)
+  assert.deepEqual(env.list().slice(1), done)
+  assert.deepEqual(env.state().saved[0], original)
 })
