@@ -32,12 +32,25 @@ function fixture(heights = Array(6).fill(50), height = 300, outerHeight = height
   const listeners = new Map()
   let scheduled = 0,
     frame,
+    timer,
     captured = false
   const win = {
+    setTimeout(fn) {
+      assert(!timer)
+      timer = fn
+      return 1
+    },
+    clearTimeout() {
+      timer = null
+    },
     innerHeight: 500,
     getComputedStyle: () => ({ overflowY: 'auto' }),
-    addEventListener: (name, fn) => listeners.set(name, fn),
-    removeEventListener: (name, fn) => {
+    addEventListener(name, fn, capture) {
+      if (name.startsWith('pointer') || name === 'lostpointercapture') assert.equal(capture, true)
+      listeners.set(name, fn)
+    },
+    removeEventListener(name, fn, capture) {
+      if (name.startsWith('pointer') || name === 'lostpointercapture') assert.equal(capture, true)
       assert.equal(listeners.get(name), fn)
       listeners.delete(name)
     },
@@ -78,16 +91,19 @@ function fixture(heights = Array(6).fill(50), height = 300, outerHeight = height
       (p) => previews.push(p),
       (i) => finishes.push(i),
     )
+    const move = listeners.get('pointermove')
+    const up = listeners.get('pointerup')
     return {
       cancel: gesture.cancel,
-      move: (clientY, release = false, extras = {}) => gesture.move({ ...event, clientY, ...extras }, release),
+      move: (clientY, release = false, extras = {}) => (release ? up : move)({ ...event, clientY, ...extras }),
     }
   }
   const cleaned = () => {
-    assert(!captured && !frame && !listeners.size)
+    assert(!captured && !frame && !timer && !listeners.size)
     assert.equal(previews.at(-1), null)
   }
   return {
+    handle,
     rows,
     list,
     parent,
@@ -98,6 +114,7 @@ function fixture(heights = Array(6).fill(50), height = 300, outerHeight = height
     cleaned,
     scheduled: () => scheduled,
     pending: () => !!frame,
+    expire: () => timer(),
     tick: (t) => {
       const fn = frame
       frame = null
@@ -285,4 +302,67 @@ test('屏幕刷新频率变化时相同停留时长的滚动量接近，失焦�
     return f.list.scrollTop
   }
   assert(Math.abs(distance(60) - distance(120)) <= 1)
+})
+
+test('快速拖动的松手落在窗口其他元素时仍提交一次，不要求收到中间移动', () => {
+  for (const moved of [false, true]) {
+    const f = fixture(Array(60).fill(50), 225)
+    const g = f.start(0)
+    if (moved) g.move(220)
+    const up = f.listeners.get('pointerup')
+    assert.ok(up)
+    up({ pointerId: 9, clientX: 30, clientY: 236 })
+    assert.equal(f.finishes.length, 0)
+    up({ pointerId: 5, clientX: 30, clientY: 236 })
+    up({ pointerId: 5, clientX: 30, clientY: 60 })
+    assert.deepEqual(f.finishes, [4])
+    f.cleaned()
+  }
+})
+
+test('桌面鼠标先失捕或移动时已无按键，只短暂等待真实松手，不能把悬停当作提交', () => {
+  for (const type of ['lostpointercapture', 'pointermove']) {
+    const f = fixture(Array(60).fill(50), 225)
+    const g = f.start(0)
+    g.move(224)
+    f.tick(16)
+    const before = f.previews.at(-1)
+    f.listeners.get(type)({ pointerId: 5, pointerType: 'mouse', buttons: 0, clientX: 30, clientY: 60 })
+    assert.equal(f.pending(), false)
+    f.listeners.get('scroll')()
+    assert.equal(f.previews.at(-1), before)
+    assert.deepEqual(f.finishes, [])
+    f.listeners.get('pointerup')({ pointerId: 5, clientX: 30, clientY: 224 })
+    assert.deepEqual(f.finishes, [before.index])
+    f.cleaned()
+  }
+})
+
+test('手柄无法捕获的快速拖放仍由窗口处理，释放信号抢在首次有效移动之前', () => {
+  const f = fixture(Array(30).fill(50), 370)
+  f.handle.setPointerCapture = () => { throw new DOMException('inactive', 'NotFoundError') }
+  const { move } = f.start(6)
+  move(353, false, { pointerType: 'mouse', buttons: 0 })
+  assert(!f.pending() && !f.previews.length)
+  move(381, true, { pointerType: 'mouse', buttons: 0 })
+  assert.deepEqual(f.finishes, [7])
+  f.cleaned()
+})
+
+test('失捕后无松手、仍按住、取消、另一次按下、失焦及越界均不写入', () => {
+  for (const reason of ['timeout', 'held', 'pointercancel', 'pointerdown', 'blur', 'outside', 'touch']) {
+    const f = fixture(Array(60).fill(50), 225)
+    f.start(0).move(220)
+    const evt = { pointerId: 5, pointerType: 'mouse', buttons: 0, clientX: 30, clientY: 220 }
+    const late = f.listeners.get('pointerup')
+    f.listeners.get('lostpointercapture')({
+      ...evt, buttons: reason === 'held' ? 1 : 0, pointerType: reason === 'touch' ? 'touch' : 'mouse',
+    })
+    if (reason === 'timeout') f.expire()
+    if (reason === 'outside') late({ ...evt, clientY: 265 })
+    if (['pointercancel', 'pointerdown', 'blur'].includes(reason)) f.listeners.get(reason)(evt)
+    late(evt)
+    assert.deepEqual(f.finishes, [null], reason)
+    f.cleaned()
+  }
 })

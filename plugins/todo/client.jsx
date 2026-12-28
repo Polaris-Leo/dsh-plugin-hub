@@ -697,10 +697,6 @@ export default function create(React, { Button, Input }) {
                                       className="td-grip"
                                       title="拖到目标行，按 Esc 取消。也可在更多操作中上移、下移"
                                       onPointerDown={(e) => startDrag(e, t, position)}
-                                      onPointerMove={(e) => drag.current?.move(e)}
-                                      onPointerUp={(e) => drag.current?.move(e, true)}
-                                      onPointerCancel={(e) => drag.current?.cancel(e)}
-                                      onLostPointerCapture={(e) => drag.current?.cancel(e)}
                                     >
                                       <Glyph kind="grip" />
                                     </span>

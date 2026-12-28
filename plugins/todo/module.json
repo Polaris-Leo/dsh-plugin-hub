@@ -1,10 +1,10 @@
 {
   "id": "todo",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "title": "待办事项",
   "icon": "todo",
   "description": "按当前对话、当前工作区或全部任务管理待办。支持批量操作、规划队列、交付验收、今日计划与周报。",
-  "notes": "需要子插件中心 v0.8.0。长列表拖动越靠边滚动越快，移回中间即停。半行可见时也显示落点与方向，松手按预览排序。",
+  "notes": "需要子插件中心 v0.8.0。修复长列表边缘快速拖动时松手偶尔未生效的问题。若松手信号缺失，取消本次拖动，避免下一次点击改变顺序。",
   "capabilities": {
     "ui": {"entry": "client.jsx", "css": "client.css"},
     "service": {"entry": "host.js", "context": true},
