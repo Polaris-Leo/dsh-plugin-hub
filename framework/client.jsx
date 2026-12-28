@@ -20,6 +20,8 @@ import {
   actions,
   marketRows,
   labels,
+  issueLabels,
+  issueHelp,
   primary,
   reasons,
   size,
@@ -139,7 +141,7 @@ function Connect({ source, draft, setDraft, onCancel, submit, busy, error, locke
   )
 }
 function State({ row }) {
-  const paused = row.managed && !row.enabled
+  const paused = row.managed && !row.enabled && !row.broken
   const kind = row.status === 'current' && paused ? 'paused' : row.status
   if (kind === 'new') return null
   return (
@@ -175,7 +177,8 @@ function Version({ row }) {
 }
 function marketAction(row, canOpen) {
   const action = primary(row, canOpen)
-  return action === 'enable' || (action === 'open' && !hasPanel(row)) ? null : action
+  if (action === 'reload' || action === 'enable') return null
+  return action === 'open' && !hasPanel(row) ? null : action
 }
 function Tile({ row, canOpen, act, busy, locked }) {
   const action = marketAction(row, canOpen)
@@ -330,7 +333,13 @@ function Sheet({ market, dialog, source, close, act, commit, locked, canOpen }) 
                 />
               </div>
             )}
-            {reasons[row.status] && <p className="ph-info">{reasons[row.status]}</p>}
+            {row.broken ? (
+              <p className="ph-info" role="alert">
+                <strong>{issueLabels[row.issue] || '加载异常'}。</strong>
+                {issueHelp(row)}
+                {market && row.canReload && '请到「已安装」重新加载。'}
+              </p>
+            ) : reasons[row.status] && <p className="ph-info">{reasons[row.status]}</p>}
             {row.capabilities && (
               <>
                 <CapabilityBadges row={row} />
@@ -514,6 +523,9 @@ function Page({ connection, feed, market, navigate, hubView, active, switchTo, s
   const host = React.useRef(null)
   const uid = React.useId()
   const canOpen = !!state?.writable
+  const inspected = !market && dialog?.action === 'inspect'
+    ? state?.items.find((item) => item.id === dialog.row.id)
+    : undefined
   function changeView(filter, query) {
     Object.assign(hubView, { filter, query })
     select(filter)
@@ -525,7 +537,7 @@ function Page({ connection, feed, market, navigate, hubView, active, switchTo, s
       switchTo(row.id)
       return
     }
-    if (['enable', 'pin', 'unpin'].includes(action)) {
+    if (['enable', 'pin', 'unpin', 'reload'].includes(action)) {
       run(action, row)
       return
     }
@@ -597,7 +609,7 @@ function Page({ connection, feed, market, navigate, hubView, active, switchTo, s
             action === 'connect' ? input : { id: key, revision, localRevision, purge: input.purge === true },
           )
           if (seq.current !== id) return
-          if (action === 'install') installedNote = note
+          if (action === 'install' || action === 'reload') installedNote = note
           notify(note)
           edit(null)
           if (action === 'connect') changeView('all', '')
@@ -612,6 +624,7 @@ function Page({ connection, feed, market, navigate, hubView, active, switchTo, s
       set(value)
       sync(value.writable ? value.items.filter((r) => r.managed) : [])
       if (!market && !value.items.length) changeView('all', '')
+      if (action === 'reload') setFocusAfterLoad(input.id)
       if (installedNote && value.writable) {
         const installed = value.items.find((r) => r.id === input.id && r.managed && r.enabled && !r.broken)
         if (installed && hasPanel(installed))
@@ -867,7 +880,7 @@ function Page({ connection, feed, market, navigate, hubView, active, switchTo, s
             dialog && (
               <Sheet
                 market={market}
-                dialog={dialog}
+                dialog={inspected ? { ...dialog, row: inspected } : dialog}
                 source={state.source}
                 close={() => show(null)}
                 act={act}

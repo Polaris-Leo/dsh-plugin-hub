@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Artwork, Icon } from './icons.jsx'
-import { hasPanel, badges, entryName, actions, libraryRows, primary } from './view.js'
+import { hasPanel, badges, entryName, actions, issueLabels, libraryRows, primary } from './view.js'
 import { kind } from './module.jsx'
 
 export function Navigation({ market, navigate, disabled }) {
@@ -70,7 +70,7 @@ function Launcher({ row, locked, busy, act }) {
               {usable && !hasPanel(row) && !row.capabilities
                 ? (row.installedType === 'skill' ? '/' : '') + entryName(row)
                 : row.broken
-                  ? '加载异常'
+                  ? issueLabels[row.issue] || '加载异常'
                   : !row.enabled
                     ? '已停用'
                     : service
@@ -112,6 +112,7 @@ function Launcher({ row, locked, busy, act }) {
 }
 export function Library({ items, query, search, navigate, act, busy, locked, refresh }) {
   const rows = libraryRows(items, query)
+  const problems = items.filter((r) => r.broken).length
   const panels = rows.filter((r) => hasPanel(r)),
     agents = rows.filter((r) => !hasPanel(r))
   function group(label, groupRows) {
@@ -153,6 +154,7 @@ export function Library({ items, query, search, navigate, act, busy, locked, ref
         <div className="ph-summary">
           共 {items.length} 个子插件<span>·</span>
           {items.filter((r) => r.enabled && !r.broken).length} 个已启用
+          {problems > 0 && <span className="ph-broken">· {problems} 个异常</span>}
         </div>
         <div className="ph-row ph-find">
           <Search value={query} change={search} />
