@@ -1,6 +1,6 @@
 {
   "name": "@nakiripolaris/dsh-plugin-hub",
-  "version": "0.8.4",
+  "version": "0.8.5",
   "description": "子插件中心 · 使用和管理已安装的子插件，在市场中发现和更新模块",
   "repository": {
     "type": "git",
@@ -36,6 +36,8 @@
   },
   "files": [
     "framework/*.js",
+    "!framework/live.js",
+    "!framework/session-view.js",
     "framework/identity.json",
     "lib/client.js",
     "cordis.patch.yml"

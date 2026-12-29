@@ -121,13 +121,13 @@ export class Contributions {
         }
       : null
     if (next) {
-      for (const [key, other] of this.groups) {
-        if (key === id) continue
-        for (const field of ['tools', 'skills'])
-          check(
-            !next[field].some((a) => other[field].some((b) => a.name === b.name)),
-            '调用名称已被其他子插件使用。',
-          )
+      for (const field of ['tools', 'skills']) {
+        if (!next[field].length) continue
+        const names = new Set(next[field].map((entry) => entry.name))
+        for (const [key, other] of this.groups) {
+          if (key === id) continue
+          check(!other[field].some((entry) => names.has(entry.name)), '调用名称已被其他子插件使用。')
+        }
       }
       check(
         next.tools.every((x) => !x.method || service),
@@ -135,11 +135,13 @@ export class Contributions {
       )
     }
     // Registration is synchronous. Only publish the new skill snapshot after every tool succeeds.
-    if (next)
+    if (next) {
+      const owned = new Set(previous?.tools.map((tool) => tool.name))
       for (const spec of next.tools) {
-        if (!previous?.tools.some((x) => x.name === spec.name))
+        if (!owned.has(spec.name))
           check(!this.ctx.tools.get?.(spec.name), '工具名称已被宿主占用。')
       }
+    }
     if (previous) this.detach(previous)
     try {
       if (next) this.attach(next)
