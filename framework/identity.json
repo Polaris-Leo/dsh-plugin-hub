@@ -3,5 +3,6 @@
   "title": "子插件中心",
   "prefix": "hub",
   "dataDir": "plugin-hub",
-  "sourceEnv": "DSH_HUB_DIR"
+  "sourceEnv": "DSH_HUB_DIR",
+  "sessionPanel": { "id": "todo", "title": "待办事项", "minimum": "1.8.0" }
 }

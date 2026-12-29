@@ -80,3 +80,26 @@ export function bindSessionCall(request, view, sessionId, workspaceId) {
     return request('call', method, args, { sessionId, workspaceId })
   }
 }
+
+// Keep unsent input only for this tab occurrence, session and installed module revision.
+// DSH unmounts a hidden body. Closing the tab aborts its signal and drops the draft.
+export function createTabDrafts() {
+  const tabs = new WeakMap()
+  return (signal, sessionId, revision) => {
+    if (signal.aborted) return new Map()
+    let entry = tabs.get(signal)
+    if (!entry) {
+      entry = {}
+      tabs.set(signal, entry)
+      signal.addEventListener('abort', () => {
+        entry.drafts.clear()
+        tabs.delete(signal)
+      }, { once: true })
+    }
+    if (entry.sessionId !== sessionId || entry.revision !== revision) {
+      entry.drafts?.clear()
+      Object.assign(entry, { sessionId, revision, drafts: new Map() })
+    }
+    return entry.drafts
+  }
+}

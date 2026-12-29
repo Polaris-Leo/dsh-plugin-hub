@@ -1,10 +1,10 @@
 {
   "id": "todo",
-  "version": "1.7.3",
+  "version": "1.8.0",
   "title": "待办事项",
   "icon": "todo",
   "description": "按当前对话、当前工作区或全部任务管理待办。支持批量操作、规划队列、交付验收、今日计划与周报。",
-  "notes": "使用宿主按钮、勾选框、图标和日期筛选菜单，保留任务操作与快捷键。",
+  "notes": "搭配子插件中心 0.9.0，在会话右栏添加、编辑、设置截止时间、完成和恢复当前对话的待办。切换会话保留同一标签的草稿。旧版中心仍可使用完整清单。",
   "capabilities": {
     "ui": {"entry": "client.jsx", "css": "client.css"},
     "service": {"entry": "host.js", "context": true},

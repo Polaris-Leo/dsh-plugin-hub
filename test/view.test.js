@@ -118,3 +118,16 @@ test('只为可恢复的本地异常提供重新加载，市场更新优先', ()
   assert.equal(primary({ ...failed, status: 'update' }, true), 'update')
   assert.equal(primary({ ...failed, managed: false }, true), null)
 })
+
+test('会话入口只允许框架声明、版本匹配且可用的上下文页面', async () => {
+  const { sessionPanel } = await import('../framework/view.js')
+  const spec = { id: 'tasks', minimum: '1.8.0' }
+  const row = { id: 'tasks', installed: '1.10.0', enabled: true, managed: true,
+    installedCapabilities: { ui: true, service: true, context: true } }
+  const pick = patch => sessionPanel({ writable: true, items: [{ ...row, ...patch }] }, spec)
+  assert.deepEqual(pick({}), row)
+  for (const patch of [{ id: 'other' }, { broken: true }, { enabled: false }, { installed: '1.7.9' },
+    { installedCapabilities: { ui: true } }, { managed: false }]) assert.equal(pick(patch), undefined)
+  assert.equal(sessionPanel({ writable: false, items: [row] }, spec), undefined)
+  assert.equal(sessionPanel({ writable: true, items: [row] }), undefined)
+})

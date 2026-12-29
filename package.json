@@ -1,6 +1,6 @@
 {
   "name": "@nakiripolaris/dsh-plugin-hub",
-  "version": "0.8.7",
+  "version": "0.9.0",
   "description": "子插件中心 · 使用和管理已安装的子插件，在市场中发现和更新模块",
   "repository": {
     "type": "git",
@@ -50,7 +50,11 @@
       "platform": "web",
       "inject": [
         "@deepseek-ai/dsh-client-connection",
-        "@deepseek-ai/dsh-client-ui-plugin-manager"
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-primitives",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
       ]
     }
   },
