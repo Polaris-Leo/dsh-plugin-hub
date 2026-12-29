@@ -3,6 +3,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { check, github } from '../framework/catalog.js'
+import { files } from './framework-inputs.mjs'
 import source from '../package.json' with { type: 'json' }
 
 // Local builds have no public release tag. Use the live examples until release.
@@ -11,46 +12,6 @@ const root = resolve(fileURLToPath(new URL('../', import.meta.url)))
 const read = (path) => readFile(join(root, path), 'utf8')
 const json = (data) => JSON.stringify(data, null, 2) + '\n'
 const usage = 'npm run framework:new -- <短名> [--title 名称] [--out 新目录] [--repo owner/repo]'
-
-// Copy only the framework, its authoring tools and independent tests. Never inherit
-// an existing market, plugin code, installed data, local source settings or credentials.
-const files = [
-  '.gitignore',
-  ...[
-    'batch.jsx',
-    'capabilities.js',
-    'catalog.js',
-    'check.js',
-    'client.css',
-    'client.jsx',
-    'contributions.js',
-    'tool-links.js',
-    'events.js',
-    'icons.jsx',
-    'index.js',
-    'invocation.js',
-    'library.jsx',
-    'live.js',
-    'module.jsx',
-    'runtime.js',
-    'session-view.js',
-    'view.js',
-    'worker.js',
-  ].map((x) => 'framework/' + x),
-  ...[
-    'build.mjs',
-    'create-module.mjs',
-    'demo.mjs',
-    'framework.mjs',
-    'manifest.mjs',
-    'market.mjs',
-    'templates/count.js',
-    'templates/host.js',
-    'templates/local.jsx',
-    'templates/panel.jsx',
-  ].map((x) => 'scripts/' + x),
-  ...['authoring', 'hub', 'invocation', 'live', 'session-view', 'view'].map((x) => 'test/' + x + '.test.js'),
-]
 
 async function create() {
   const { positionals, values } = parseArgs({
@@ -79,11 +40,13 @@ async function create() {
   const hub = values.repo === undefined ? {} : { repository: github(values.repo) }
   const { type, engines, main, exports, files: packed, dsh, devDependencies } = source
   const scripts = Object.fromEntries(
-    ['build', 'module:new', 'module:check', 'market', 'test', 'prepack', 'demo'].map((name) => [
+    ['build', 'module:new', 'module:check', 'market', 'test', 'demo'].map((name) => [
       name,
       source.scripts[name],
     ]),
   )
+  // Independent projects don't distribute the parent repository's development skill.
+  scripts.prepack = 'npm run build'
   const pkg = {
     name: id,
     version: '0.1.0',
