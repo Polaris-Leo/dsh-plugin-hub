@@ -5,7 +5,9 @@
 面向其他设备的开发技能在 [skills/dsh-hub-dev](skills/dsh-hub-dev/SKILL.md)。修改框架生成器、模板或接入契约时同步维护技能，执行 `npm run skill:sync`。构建市场会自动同步。发布前运行 `npm run skill:check`，将技能变更纳入同一提交和完整开发包，见[同步步骤](DEVELOPMENT.md#发布时同步开发技能)。
 <!-- end-original -->
 
-适用于 `@nakiripolaris/dsh-plugin-hub` v0.9.0 仓库。所有命令从含 `package.json` 和 `plugins/` 的根目录执行。用户说「子插件」「子模块」时，默认目标是框架内部模块。只给框架本身配置 DSH 组合包、Cordis 和宿主入口。
+适用于 `@nakiripolaris/dsh-plugin-hub` v0.10.0 仓库。所有命令从含 `package.json` 和 `plugins/` 的根目录执行。用户说「子插件」「子模块」时，默认目标是框架内部模块。只给框架本身配置 DSH 组合包、Cordis 和宿主入口。
+
+跨模块数据联动先读[共享契约](docs/modules.md#跨模块只读共享)。只由来源写入，提供方列出读者与字段，读者按需申请最少字段。按需使用 `--share-with` 与 `--read-from` 生成配对模板，不在框架写死业务 ID、跨模块读文件或轮询。测试先装读者、撤权、卸载重装、切换窗口和通知无业务内容。
 
 ## 操作顺序
 

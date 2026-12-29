@@ -1,3 +1,4 @@
+import { shared, checkLinks } from '../framework/sharing.js'
 import { mkdir, readFile, readdir, writeFile, rename, rm, mkdtemp } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { build } from 'esbuild'
@@ -18,7 +19,7 @@ const needsScopeSupport = (row) =>
   row.capabilities?.context || row.capabilities?.tools.some((tool) => tool.optional)
 
 // Keep a pinned, previously shipped archive available to clients that cannot
-// preserve context or optional parameters. Never rebuild it from the new source.
+// preserve the newest capabilities. Never rebuild it from the new source.
 async function compatibleRow(dir, row) {
   const { version, sha256, description, notes } = JSON.parse(await readFile(join(dir, 'compat.json'), 'utf8'))
   check(validVersion(version), '兼容版本无效。')
@@ -27,7 +28,7 @@ async function compatibleRow(dir, row) {
   const { capabilities } = JSON.parse(bytes)
   const input = { ...row, version, sha256, description, notes, capabilities, bytes: bytes.length }
   const [prior] = validate({ schema: 2, items: [], bundles: [input] })
-  check(!needsScopeSupport(prior), '旧框架无法加载该兼容归档。')
+  check(!shared(prior.capabilities) && (shared(row.capabilities) || !needsScopeSupport(prior)), '旧框架无法加载该兼容归档。')
   decode(prior, bytes)
   return prior
 }
@@ -98,7 +99,7 @@ try {
     } else if (type === 'skill') extra = { content: await readFile(join(dir, 'SKILL.md'), 'utf8') }
     else if (type === 'tool') extra = { parameters: meta.parameters }
     const bytes = Buffer.from(
-      JSON.stringify({ api: c ? 2 : 1, id, type, version, host, client, css, ...extra }) + '\n',
+      JSON.stringify({ api: shared(row.capabilities) ? 3 : c ? 2 : 1, id, type, version, host, client, css, ...extra }) + '\n',
     )
     row.sha256 = digest(bytes)
     row.bytes = bytes.length
@@ -113,6 +114,7 @@ try {
       id,
       version,
       api: data.api,
+      ...(shared(row.capabilities) ? { provides: row.capabilities.provides ?? [], consumes: row.capabilities.consumes ?? [] } : {}),
       archive: archive(row),
       bytes: bytes.length,
       sha256: row.sha256,
@@ -120,16 +122,23 @@ try {
       skills: skills.map(describe),
     })
     if (!checking) await writeFile(join(temp, archive(row)), bytes)
-    if (needsScopeSupport(row)) {
-      if (files.includes('compat.json')) catalog.bundles.push(await compatibleRow(dir, row))
-      catalog.scopedBundles ??= []
-      catalog.scopedBundles.push(row)
+    if (shared(row.capabilities) || needsScopeSupport(row)) {
+      if (files.includes('compat.json')) {
+        const prior = await compatibleRow(dir, row)
+        const fallback = needsScopeSupport(prior) ? 'scopedBundles' : 'bundles'
+        catalog[fallback] ??= []
+        catalog[fallback].push(prior)
+      }
+      const group = shared(row.capabilities) ? 'sharedBundles' : 'scopedBundles'
+      catalog[group] ??= []
+      catalog[group].push(row)
     } else if (type === 'bundle') catalog.bundles.push(row)
     else if (type === 'skill' || type === 'tool') catalog.extensions.push(row)
     else catalog.items.push(row)
   }
   current = undefined
   const entries = validate(catalog)
+  checkLinks(entries)
   const json = JSON.stringify(catalog, null, 2) + '\n'
   check(Buffer.byteLength(json) <= indexLimit, '目录超过 1 MiB')
   if (checking) {

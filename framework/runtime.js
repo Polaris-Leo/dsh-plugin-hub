@@ -1,3 +1,4 @@
+import { shared } from './sharing.js'
 import { capabilities, validateParameters } from './capabilities.js'
 import { Worker } from 'node:worker_threads'
 import { Notice, check, digest, packageLimit } from './catalog.js'
@@ -6,7 +7,7 @@ export function decode(item, bytes) {
   check(bytes.length <= packageLimit && digest(bytes) === item.sha256, '子插件校验失败，未加载。')
   const data = JSON.parse(bytes)
   check(
-    data.api === (item.type === 'bundle' ? 2 : 1) &&
+    data.api === (shared(item.capabilities) ? 3 : item.type === 'bundle' ? 2 : 1) &&
       data.id === item.id &&
       data.version === item.version &&
       data.type === item.type &&
@@ -57,14 +58,24 @@ export function decode(item, bytes) {
 export class Service {
   pending = new Map()
   seq = 0
-  constructor(code, hash, storage) {
+  constructor(code, hash, storage, consumer = false) {
     this.hash = hash
     this.worker = new Worker(new URL('./worker.js', import.meta.url), {
-      workerData: { code, storage },
+      workerData: { code, storage, consumer },
       execArgv: [],
     })
-    this.worker.on('message', ({ id, ok, value, reminder, invalidate }) => {
+    this.worker.on('message', async ({ id, ok, value, reminder, invalidate, request, from, name }) => {
       if (this.stopping) return
+      if (request !== undefined) {
+        let snapshot
+        try {
+          snapshot = await this.readShared?.(from, name)
+        } catch {
+          // Do not expose raw file errors, paths or records to the reader.
+        }
+        if (!this.stopping) this.worker.postMessage({ reply: request, snapshot })
+        return
+      }
       if (invalidate === true) this.notify?.('data')
       else if (reminder !== undefined) {
         if (this.reminder !== reminder) {

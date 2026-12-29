@@ -131,6 +131,8 @@ export function badges(c) {
     c.ui && '界面',
     c.service && '后台',
     c.context && '对话与工作区',
+    c.provides && '共享数据',
+    c.consumes && '只读共享',
     c.tools.length && c.tools.length + ' 工具',
     c.skills.length && c.skills.length + ' 技能',
   ].filter(Boolean)

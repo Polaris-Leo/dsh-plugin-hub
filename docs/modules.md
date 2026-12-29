@@ -1,4 +1,4 @@
-# 子模块开发与接入规范 · v0.9.0
+# 子模块开发与接入规范 · v0.10.0
 
 **一个业务模块对应 `plugins/<id>/` 下的一份 `module.json`。** 它可以有一个 UI、一个常驻服务、多个 Tool 和多个 Skill。所有能力共用版本号、安装记录和启用开关。框架负责装载、会话注册和释放。模块作者只需提供清单、入口及测试。
 
@@ -7,6 +7,49 @@
 ## 会话右栏
 
 支持右栏的框架可以为指定的上下文模块提供快捷入口。仅当 `surface === 'session'` 时渲染当前对话的精简视图，缺少此属性继续显示原有完整页。使用原有 `call` 与 `subscribe`，不要自行拼接会话 ID，也不要在没有对话时回退到全部。可选的 `tabDrafts` 是按标签、会话和安装修订隔离的内存 Map，适合未提交的标题、日期等临时状态。持久数据仍由服务统一写入。配置入口属于框架，不能自行增加模块清单字段。
+
+## 跨模块只读共享
+
+两个模块分别安装，但一个模块要展示另一个模块的数据时，使用共享视图。同一模块的 UI 和工具直接共用服务即可。先在空目录运行配对示例，已有模块原地修改清单。
+
+```sh
+npm run module:new -- log --with ui,service,tools,skills --share-with stats
+npm run module:new -- stats --with ui,service,tools,skills --read-from log
+npm run module:check
+```
+
+脚手架创建一个计数来源和一个只读概览。先建立双方声明，再运行预检。替换示例时一并修改字段、服务、工具、页面和技能。示例入口见[来源](../scripts/templates/shared-source.js)、[读者](../scripts/templates/shared-reader.js)和[订阅页面](../scripts/templates/shared-panel.jsx)。
+
+以阅读统计为例，记录模块 `log` 的 `capabilities.service` 可以这样声明。
+
+```json
+{
+  "entry": "host.js",
+  "provides": [{ "name": "sessions-v1", "readers": ["stats"], "fields": ["title", "date", "minutes", "pages"] }]
+}
+```
+
+统计模块 `stats` 在自己的 `capabilities.service` 里只申请必要字段。
+
+```json
+{
+  "entry": "host.js",
+  "consumes": [{ "from": "log", "name": "sessions-v1", "fields": ["date", "minutes"] }]
+}
+```
+
+在统计服务请求处理函数中调用 `const result = await store.readShared('log', 'sessions-v1')`。不要在 activate 时读取或缓存结果。只对声明读取的服务提供此接口，不允许从 UI 或模型传入任意来源。用服务的同一个统计方法响应页面与工具。
+
+| 条件 | 处理 |
+| --- | --- |
+| 来源已安装且双方声明匹配 | 返回 `{available:true, rows:[…]}`，每行只含请求的字段。首次写入前返回空数组 |
+| 来源未安装、已卸载、授权缺失、字段不匹配 | 返回 `{available:false}`。清掉旧结果，提示检查来源和版本 |
+| 读取未声明的视图、文件损坏、缺少字段或包含嵌套值 | 请求失败。展示读取错误，不得报告为零 |
+| 来源停用 | 可读最后一次落盘数据。卸载撤权，保留数据重装可恢复，清除后重装从空开始 |
+
+- 数据根为单个对象或对象数组。可在 provides 的视图加 `key` 选取一个顶层属性，例如 `"key":"entries"`。单个对象按一行返回。字段只接受字符串、有限数值、布尔或 null。不要暴露非必要的笔记与内部标识。改单位或语义需新视图名。
+- 同一 profile 和同一框架内共享。双方都需常驻服务，禁止与 `context:true` 共用。需要会话或工作区隔离的数据不能通过本接口共享。仅安装可信模块，Worker 仍以本机用户权限运行。
+- 数据由来源独占写入。写入成功或 `store.invalidate()` 后，框架按读者当前安装修订通知可见页面。页面先 `subscribe(refresh)` 再读，隐藏退订，切回补读，忽略乱序结果。读取本身不发通知。没有跨进程文件监听，也不转发业务数据或私密字段到事件中。
 
 ## 1. 按需求选择能力
 
@@ -82,7 +125,7 @@ plugins/reading-count/
 | `capabilities` | 新格式必填。可只写需要的键，至少一项有效能力。省略未使用的页面和服务，勿填布尔值或 null。工具、技能各最多 32 项 |
 | `entry`、`ui.css` | 相对模块目录，以 `/` 分段。各段首字符为英文字母、数字、下划线或连字符，其余还可用点。不要用 `./`、`../`、绝对路径或 URL |
 
-源清单与打包后的目录项有不同的字段。新清单不要写 `type`、`api`、`sha256`、`bytes` 或平台配置。打包器会生成 `type: "bundle"` 与归档 `api: 2`。Schema 会拒绝未知键和不支持的图标，构建器还检查实际文件、导出、UTF-16 长度、标识组合及重名。
+源清单与打包后的目录项有不同的字段。新清单不要写 `type`、`api`、`sha256`、`bytes` 或平台配置。打包器生成 `type: "bundle"`，普通组合归档用 `api: 2`，声明共享视图的用 `api: 3`。Schema 会拒绝未知键和不支持的图标，构建器还检查实际文件、导出、UTF-16 长度、标识组合及重名。
 
 ## 3. 接口与数据流
 
@@ -173,7 +216,7 @@ function Counter({ call, visible, subscribe }) {
 
 `parameters` 是扁平的「参数名 → 类型」映射，最多 32 个。参数名匹配 `^[a-z][a-z0-9_]{0,47}$`，不能为 `constructor` 或 `prototype`。参数默认必填，拒绝多余字段。类型仅有 `string`、`number` 和 `boolean`，无参传 `{}`。日期格式、枚举、整数范围等在业务代码内验证。工具返回字符串会原样传给 DSH，其他 JSON 值转换成文本。只返回所需数据，工具结果可能进入模型上下文。
 
-组合工具可用 `"optional": ["scope"]` 指定可省略字段，名称须已在 `parameters` 中声明且不能重复。省略时由服务选择默认值。构建器将使用 `optional` 或对话上下文的模块放入 `scopedBundles`，旧框架不会加载这些模块。保留旧版下载的步骤见[市场目录和归档](framework.md#市场目录和归档)。
+组合工具可用 `"optional": ["scope"]` 指定可省略字段，名称须已在 `parameters` 中声明且不能重复。省略时由服务选择默认值。构建器将未声明共享且使用 `optional` 或对话上下文的模块放入 `scopedBundles`，旧框架不会加载这些模块。保留旧版下载的步骤见[市场目录和归档](framework.md#市场目录和归档)。
 
 ### Skills 与调用名
 

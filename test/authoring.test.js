@@ -1,3 +1,4 @@
+import { checkLinks } from '../framework/sharing.js'
 import identity from '../framework/identity.json' with { type: 'json' }
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -146,7 +147,15 @@ test('拒绝重复目录、路径穿越、未知能力、无效声明和跨包�
 test('文档中的源码清单及独立工具片段与当前约束一致', async () => {
   const text = await readFile(new URL('../docs/modules.md', import.meta.url), 'utf8')
   const examples = [...text.matchAll(/\x60{3}json\n([\s\S]+?)\n\x60{3}/g)].map((m) => JSON.parse(m[1]))
-  const [manifest, standalone] = examples
+  const manifest = examples.find(e => e.capabilities)
+  const standalone = examples.find(e => e.parameters && e.entry)
+  const paired = examples.filter(e => e.provides || e.consumes).map(service => {
+    const meta = { ...manifest, id: service.provides ? 'log' : 'stats', capabilities: { service } }
+    checkSource(meta)
+    return marketRow(meta)
+  })
+  assert.equal(paired.length, 2)
+  checkLinks(paired)
   checkSource(manifest)
   assert.equal(marketRow(manifest).type, 'bundle')
   const other = { ...manifest, capabilities: { tools: [standalone] } }

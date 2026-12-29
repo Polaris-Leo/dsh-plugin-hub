@@ -1,3 +1,4 @@
+import { shared } from './sharing.js'
 import { capabilities } from './capabilities.js'
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
@@ -28,22 +29,25 @@ export function validate(data) {
   check(data?.schema === 2 && Array.isArray(data.items) && data.items.length <= 500)
   const extra = data.extensions ?? [],
     bundles = data.bundles ?? [],
-    scoped = data.scopedBundles ?? []
+    scoped = data.scopedBundles ?? [],
+    views = data.sharedBundles ?? []
   check(
     Array.isArray(extra) &&
       Array.isArray(bundles) &&
-      Array.isArray(scoped) &&
-      data.items.length + extra.length + bundles.length + scoped.length <= 500,
+      Array.isArray(scoped) && Array.isArray(views) &&
+      data.items.length + extra.length + bundles.length + scoped.length + views.length <= 500,
   )
   const base = validateRows([...data.items, ...extra, ...bundles])
-  if (!scoped.length) return base
-  // Older hubs ignore this group. A replacement may only upgrade its own bundle.
+  if (!scoped.length && !views.length) return base
+  // Older hubs skip newer groups. Only strictly newer bundles can replace a row.
   const selected = new Map(base.map((r) => [r.id, r]))
-  for (const row of validateRows(scoped)) {
-    const previous = selected.get(row.id)
-    check(row.type === 'bundle')
-    check(!previous || (previous.type === 'bundle' && compare(row.version, previous.version) > 0))
-    selected.set(row.id, row)
+  for (const group of [scoped, views]) {
+    for (const row of validateRows(group)) {
+      const previous = selected.get(row.id)
+      check(row.type === 'bundle' && shared(row.capabilities) === (group === views))
+      check(!previous || (previous.type === 'bundle' && compare(row.version, previous.version) > 0))
+      selected.set(row.id, row)
+    }
   }
   return [...selected.values()]
 }

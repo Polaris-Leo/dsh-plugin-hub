@@ -44,14 +44,15 @@ async function checkMarket(modules) {
   for (const built of modules) {
     const expected = { ...marketRow(built.manifest), sha256: built.sha256, bytes: built.bytes }
     const row = rows.find(x => x.id === built.id)
-    const group = expected.capabilities?.context || expected.capabilities?.tools.some(t => t.optional)
+    const group = expected.capabilities?.provides || expected.capabilities?.consumes
+      ? 'sharedBundles' : expected.capabilities?.context || expected.capabilities?.tools.some(t => t.optional)
       ? 'scopedBundles' : expected.type === 'bundle' ? 'bundles'
       : ['tool', 'skill'].includes(expected.type) ? 'extensions' : 'items'
     requireThat(isDeepStrictEqual(row, expected) && index[group]?.some(x => x.id === built.id && x.version === built.version),
       built.id + ' 的市场条目与源码不一致，请检查版本并重新构建市场')
   }
   // Include the pinned older downloads that validate() folds into the current rows.
-  for (const group of ['items', 'extensions', 'bundles', 'scopedBundles']) {
+  for (const group of ['items', 'extensions', 'bundles', 'scopedBundles', 'sharedBundles']) {
     for (const row of index[group] ?? []) {
       const file = 'market/' + archive(row)
       const bytes = await readFile(file)
@@ -82,9 +83,19 @@ async function main() {
   if (values.empty) requireThat(!modules.length, '新框架应从空市场开始')
   if (values.module !== undefined) requireThat(modules.some(x => x.id === values.module), '未找到目标模块 ' + values.module)
   const warnings = await inspectSources(modules, identity.prefix)
+  const sharing = []
+  for (const row of modules) {
+    const service = row.manifest.capabilities?.service
+    if (!service?.provides && !service?.consumes) continue
+    requireThat(row.api === 3 && isDeepStrictEqual(service.provides ?? [], row.provides) &&
+      isDeepStrictEqual(service.consumes ?? [], row.consumes),
+      row.id + ' 的共享声明未被目标框架完整保留，请检查框架支持情况')
+    for (const { from, name, fields } of row.consumes)
+      sharing.push({ from, name, to: row.id, fields })
+  }
   if (values.market) await checkMarket(modules)
   console.log(JSON.stringify({ ok: true, framework: pkg.name, version: pkg.version, identity,
-    marketChecked: !!values.market, warnings, modules }))
+    marketChecked: !!values.market, warnings, sharing, modules }))
 }
 
 main().catch(error => {

@@ -1,5 +1,11 @@
 # DSH 子插件中心
 
+## 子插件中心 v0.10.0
+
+同一个中心内的子插件现在可以[共享指定字段并即时同步](docs/modules.md#跨模块只读共享)。例如，阅读记录可以授权阅读统计读取书名、日期、时长和页数，保留笔记与内部标识。记录写入后，已打开的统计页会收到更新通知。安装和更新前可以查看共享范围。
+
+开发者可以从[完整开发包](https://github.com/Polaris-Leo/dsh-plugin-hub/releases/download/v0.10.0/dsh-plugin-hub-0.10.0-devkit.zip)取出新版 [dsh-hub-dev](skills/dsh-hub-dev/SKILL.md)，按[双模块示例](skills/dsh-hub-dev/references/sharing.md)生成来源和读者。原有六个子插件的版本、归档和调用名均沿用 v0.9.0 主分支。
+
 ## 子插件中心 0.9.0 与待办事项 1.8.0
 
 左侧「子插件中心」打开完整工作台。已安装页可置顶常用模块，进入页面后可直接切换或收起导航。「返回会话」恢复原对话。原来的插件标签和包设置仍可用。
@@ -10,13 +16,13 @@
 
 ## 安装
 
-1. 在 DSH 插件安装页选择 npm，输入 `@nakiripolaris/dsh-plugin-hub@0.9.0`。从本地归档升级时，请先保存页面中尚未提交的输入，沿用原配置和插件标识。
+1. 从 [GitHub Release](https://github.com/Polaris-Leo/dsh-plugin-hub/releases/tag/v0.10.0) 下载 [框架安装包](https://github.com/Polaris-Leo/dsh-plugin-hub/releases/download/v0.10.0/nakiripolaris-dsh-plugin-hub-0.10.0.tgz)，可用同页的 `SHA256SUMS` 校验。v0.10.0 仅通过 GitHub 分发。升级前请保存未提交的输入，保留原配置和插件标识。
 
-2. 也可以先退出对应宿主，按配置选择一条命令。
+2. 在 DSH 插件安装页选择下载的本地归档。也可退出对应宿主，在下载目录按配置执行其中一条命令。请保留安装使用的归档文件。
 
    ```sh
-   dsh plugin --profile desktop add @nakiripolaris/dsh-plugin-hub@0.9.0 --ignore-scripts
-   dsh plugin --profile web add @nakiripolaris/dsh-plugin-hub@0.9.0 --ignore-scripts
+   dsh plugin --profile desktop add ./nakiripolaris-dsh-plugin-hub-0.10.0.tgz --ignore-scripts
+   dsh plugin --profile web add ./nakiripolaris-dsh-plugin-hub-0.10.0.tgz --ignore-scripts
    ```
 
 3. 重启宿主，确认「子插件中心」已启用。打开「插件 → 子插件中心 → 子插件市场」，按需安装子插件。首次安装不预装任何模块，默认从 [Polaris-Leo/dsh-plugin-hub 的市场目录](https://github.com/Polaris-Leo/dsh-plugin-hub/tree/main/market) 读取。已保存的仓库选择优先，开发环境还可以通过 `DSH_HUB_DIR` 指定本地仓库。
@@ -67,7 +73,7 @@
 
 ## 从旧版升级
 
-1. 要使用左侧栏完整工作台和会话待办右栏，请在 DSH 0.4 系列中启用 **子插件中心 v0.9.0**。请先保存未提交的输入，再用原 DSH 配置安装新版框架。升级会重载页面，原市场、已装模块、任务、启用和置顶状态会保留。
+1. 要使用左侧栏完整工作台和会话待办右栏，请在 DSH 0.4 系列中启用 **子插件中心 v0.9.0 或更高版本**。请先保存未提交的输入，再用原 DSH 配置安装新版框架。升级会重载页面，原市场、已装模块、任务、启用和置顶状态会保留。
 2. 打开「子插件中心 → 子插件市场 → 检查更新」，将「待办事项」升级至 **v1.8.0**。如已安装 JSON 格式化或文本统计，可分别升级到 **v2.0.1**。框架 v0.7.x 仍会看到兼容的 v1.4.0。
 3. 打开「待办事项 → 全部」查看旧任务。已有任务保留原归属。v1.5.0 之前创建且尚未指定归属的任务，可按需从行尾菜单移到当前对话或工作区。工具默认只处理本次对话，详情见[任务范围](#待办-150-的任务范围)。
 

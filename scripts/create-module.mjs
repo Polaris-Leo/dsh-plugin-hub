@@ -5,7 +5,7 @@ import { check } from '../framework/catalog.js'
 import { entryName } from '../framework/view.js'
 import { checkSource, marketRow } from './manifest.mjs'
 
-const usage = 'npm run module:new -- <id> [--title 名称] [--with ui,service,tools,skills]'
+const usage = 'npm run module:new -- <id> [--title 名称] [--with ui,service,tools,skills] [--share-with 读者ID | --read-from 来源ID]'
 const template = (file) => readFile(new URL('./templates/' + file, import.meta.url), 'utf8')
 
 async function create() {
@@ -14,6 +14,8 @@ async function create() {
     options: {
       title: { type: 'string' },
       with: { type: 'string', default: 'ui' },
+      'share-with': { type: 'string' },
+      'read-from': { type: 'string' },
       help: { type: 'boolean' },
     },
   })
@@ -29,13 +31,24 @@ async function create() {
   const files = new Map()
   const capabilities = {}
   const service = selected.has('service')
+  const reader = values['share-with']
+  const from = values['read-from']
+  if (reader !== undefined || from !== undefined) {
+    check(service && !!reader !== !!from && (reader === undefined || from === undefined), usage)
+  }
   if (selected.has('ui')) {
     capabilities.ui = { entry: 'client.jsx' }
-    files.set('client.jsx', await template(service ? 'panel.jsx' : 'local.jsx'))
+    files.set('client.jsx', from
+      ? (await template('shared-panel.jsx')).replaceAll('SOURCE_ID', from)
+      : await template(service ? 'panel.jsx' : 'local.jsx'))
   }
   if (service) {
     capabilities.service = { entry: 'host.js' }
-    files.set('host.js', await template('host.js'))
+    const view = { name: 'counter-v1', fields: ['count'] }
+    if (reader) capabilities.service.provides = [{ ...view, readers: [reader] }]
+    if (from) capabilities.service.consumes = [{ ...view, from }]
+    const host = await template(from ? 'shared-reader.js' : reader ? 'shared-source.js' : 'host.js')
+    files.set('host.js', from ? host.replaceAll('SOURCE_ID', from) : host)
   }
   if (selected.has('tools')) {
     capabilities.tools = [
@@ -48,6 +61,7 @@ async function create() {
             entry: 'count.js',
           },
     ]
+    if (from) capabilities.tools[0].description = '读取 ' + from + ' 的共享计数。available 为 false 时来源不可用，不能按零处理。'
     if (!service) files.set('count.js', await template('count.js'))
   }
   if (selected.has('skills')) {
@@ -66,7 +80,8 @@ async function create() {
         description: !tool ? '概括给定文本。' : service ? '报告当前计数。' : '报告文本的码点数。',
       },
     ]
-    files.set(entry, prompt + '\n')
+    const unavailable = from && tool ? 'available 为 false 时说明共享来源不可用，不要报告为零。' : ''
+    files.set(entry, prompt + unavailable + '\n')
   }
   const meta = {
     $schema: '../../schemas/module.schema.json',
