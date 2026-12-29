@@ -3,13 +3,13 @@
   margin: 0 auto;
   width: 100%;
   color: var(--fg);
-  --mint: light-dark(#13795c, #65d5a9);
+  --mint: var(--dsw-alias-state-success-primary);
 }
 .td-app header,
 .td-app form,
 .td-filters,
 .td-app li,
-.td-app label,
+.td-placement label,
 .td-filters > div {
   display: flex;
   align-items: center;
@@ -25,7 +25,7 @@
   line-height: 1.6;
 }
 .td-app header span,
-.td-app label,
+.td-placement label,
 .td-app time,
 .td-app details,
 .td-empty {
@@ -75,18 +75,9 @@
   flex: 1 1 220px;
   min-width: 0;
 }
-.td-app label {
+.td-placement label {
   gap: 6px;
   flex-wrap: wrap;
-}
-.td-app input[type^='date'] {
-  min-width: 0;
-  font: inherit;
-  color: var(--fg);
-  padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: transparent;
 }
 .td-filters {
   margin: 22px 0 6px;
@@ -103,31 +94,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: none;
-  background: none;
-  color: var(--sub);
-  font: inherit;
-  cursor: pointer;
-  border-radius: 8px;
-  padding: 6px;
   flex-shrink: 0;
-}
-.td-filters button {
-  padding: 5px 10px;
-}
-.td-app button:disabled {
-  cursor: default;
-  opacity: 0.45;
-}
-.td-filters button:hover,
-.td-app li button:hover {
-  background: var(--tint);
-  color: var(--fg);
-}
-.td-filters [aria-pressed='true'] {
-  color: var(--accent);
-  font-weight: 580;
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .td-empty {
   display: grid;
@@ -139,7 +106,7 @@
 .td-empty i {
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--mint) 10%, transparent);
+  background: var(--dsw-alias-state-success-tertiary);
   color: var(--mint);
   width: 48px;
   height: 48px;
@@ -154,9 +121,6 @@
   color: var(--fg);
   font-size: 15px;
 }
-.td-empty button {
-  color: var(--accent);
-}
 .td-app ul {
   list-style: none;
   margin: 0;
@@ -167,19 +131,6 @@
   padding: 8px 2px;
   gap: 6px;
   border-bottom: 1px solid var(--border);
-}
-.td-app li .td-mark {
-  border: 1.5px solid var(--sub);
-  width: 19px;
-  height: 19px;
-  border-radius: 50%;
-  padding: 0;
-  margin-right: 6px;
-}
-.td-app .td-done .td-mark {
-  background: var(--mint);
-  color: var(--dsw-alias-bg-base, Canvas);
-  border-color: var(--mint);
 }
 .td-body {
   flex: 1;
@@ -227,24 +178,9 @@
   .td-app li {
     gap: 2px;
   }
-  .td-app label {
+  .td-placement label {
     max-width: 100%;
   }
-}
-.td-title > span,
-.td-title input {
-  width: 100%;
-  box-sizing: border-box;
-  min-width: 0;
-}
-.td-app li button:focus-visible,
-.td-filters button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.td-app input[type^='date'] {
-  box-sizing: border-box;
-  max-width: 100%;
 }
 .td-scopes {
   display: grid;
@@ -260,31 +196,13 @@
   justify-content: center;
   align-items: center;
   gap: 7px;
-  font: inherit;
-  font-weight: 550;
-  padding: 8px 0;
-  border: 1px solid transparent;
-  color: var(--sub);
-  background: transparent;
-  border-radius: 9px;
-  cursor: pointer;
-}
-.td-scopes button:hover:not(:disabled) {
-  color: var(--fg);
-  background: var(--tint);
-}
-.td-scopes button[aria-pressed='true'] {
-  background: var(--dsw-alias-bg-base, Canvas);
-  border-color: var(--border);
-  color: var(--accent);
-  box-shadow: 0 1px 3px #0000000c;
 }
 .td-scopes span {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   border-radius: 9px;
   padding: 0 6px;
-  background: color-mix(in srgb, currentColor 10%, transparent);
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 .td-location {
   color: var(--sub);
@@ -304,17 +222,6 @@
 .td-location span:last-child {
   flex: none;
 }
-.td-filters input[type='search'] {
-  flex: 1 1 140px;
-  color: inherit;
-  font: inherit;
-  min-width: 0;
-  max-width: 240px;
-  background: transparent;
-  border: 1px solid var(--border);
-  padding: 6px 10px;
-  border-radius: 8px;
-}
 .td-app li {
   flex-wrap: wrap;
 }
@@ -327,32 +234,6 @@
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-}
-.td-label small,
-.td-status {
-  display: inline-flex;
-  border-radius: 5px;
-  padding: 1px 6px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--sub);
-  background: var(--tint);
-}
-.td-status {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-}
-.td-review,
-.td-accepted {
-  color: var(--mint);
-  background: color-mix(in srgb, var(--mint) 10%, transparent);
-}
-.td-app li .td-accept {
-  gap: 3px;
-  font-weight: 600;
-  padding: 5px 9px;
-  background: var(--mint);
-  color: var(--dsw-alias-bg-base, Canvas);
 }
 .td-result,
 .td-actions {
@@ -370,19 +251,14 @@
   background: var(--tint);
 }
 .td-app .td-actions button {
-  font-size: 12px;
   gap: 4px;
 }
 .td-app .td-actions .td-late {
   margin-left: auto;
 }
-.td-app .td-scopes button:focus-visible {
-  outline: 2px solid var(--accent);
-}
 @container (max-width: 530px) {
   .td-scopes button {
     gap: 3px;
-    font-size: 12px;
   }
   .td-scopes svg {
     display: none;
@@ -393,12 +269,6 @@
   .td-filters > div {
     width: 100%;
     flex-wrap: wrap;
-  }
-  .td-filters button {
-    padding: 4px 6px;
-  }
-  .td-filters input[type='search'] {
-    max-width: none;
   }
   .td-body {
     grid-template-columns: minmax(0, 1fr);
@@ -429,37 +299,13 @@
   gap: 6px;
   border-radius: 12px;
 }
+.td-app .td-title-field {
+  flex: 1;
+  min-width: 0;
+}
 .td-app .td-title {
+  display: flex;
   flex: 1 1 110px;
-}
-.td-app .td-title input {
-  font-size: 14px;
-}
-.td-app .td-date-toggle,
-.td-dates button,
-.td-batch button,
-.td-undo button,
-.td-heading,
-.td-filters select {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 0;
-  color: var(--sub);
-  font: inherit;
-  font-size: 13px;
-  padding: 6px 8px;
-  border-radius: 7px;
-  background: transparent;
-  cursor: pointer;
-}
-.td-app .td-date-toggle:hover,
-.td-app .td-date-toggle[aria-expanded='true'],
-.td-dates button:hover,
-.td-batch button:hover,
-.td-heading:not(:disabled):hover {
-  background: var(--tint);
-  color: var(--accent);
 }
 .td-dates,
 .td-batch,
@@ -477,19 +323,10 @@
   flex-basis: 100%;
   padding: 3px;
 }
-.td-dates button {
-  background: var(--dsw-alias-bg-base, Canvas);
-  color: var(--fg);
-}
 .td-app .td-batch,
 .td-undo {
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  background: var(--dsw-alias-interactive-bg-hover-accent);
   margin: 6px 0;
-}
-.td-batch strong,
-.td-undo button {
-  color: var(--accent);
-  font-weight: 600;
 }
 .td-batch strong,
 .td-batch span {
@@ -507,15 +344,6 @@
   padding-bottom: 9px;
   font-size: 13px;
 }
-.td-filters input[type='search'] {
-  max-width: none;
-  flex: 1 1 120px;
-}
-.td-filters select {
-  border: 1px solid var(--border);
-  color: var(--fg);
-  max-width: 100%;
-}
 .td-groups {
   position: relative;
   max-height: max(240px, 55vh);
@@ -525,14 +353,7 @@
 }
 .td-app .td-heading {
   width: 100%;
-  font-size: 13px;
-  font-weight: 610;
-  padding: 10px 4px;
   gap: 8px;
-  color: var(--fg);
-}
-.td-app .td-heading:disabled {
-  opacity: 1;
 }
 .td-heading svg {
   margin-left: auto;
@@ -557,7 +378,7 @@
   background: var(--accent);
 }
 .td-group-review .td-dot {
-  background: light-dark(#b4690a, #f7bb69);
+  background: var(--dsw-alias-state-warn-primary);
 }
 .td-group-active .td-dot,
 .td-group-done .td-dot {
@@ -585,7 +406,6 @@
   padding: 5px 0;
 }
 .td-grip svg {
-  stroke-width: 3.4;
   pointer-events: none;
 }
 .td-grip:active {
@@ -601,7 +421,7 @@
   overflow-anchor: none;
 }
 .td-app .td-source {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: var(--dsw-alias-interactive-bg-hover-accent);
   color: var(--accent);
 }
 .td-source .td-grip {
@@ -630,17 +450,11 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--accent);
-  background: light-dark(#fff, #20232a);
+  background: var(--dsw-alias-bg-layer-3);
   box-shadow: 0 0 0 1px var(--accent);
 }
 .td-app .td-picked {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-}
-.td-section input[type='checkbox'] {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--accent);
-  cursor: pointer;
+  background: var(--dsw-alias-interactive-bg-hover-accent);
 }
 .td-app .td-section .td-body {
   flex: 1 1 90px;
@@ -651,29 +465,13 @@
 .td-app .td-label strong {
   overflow-wrap: anywhere;
 }
-.td-app .td-filters button {
-  font-size: 13px;
-}
-.td-app button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
 @container (max-width:470px) {
   .td-app .td-title {
     flex-basis: 100%;
   }
-  .td-filters input[type='search'] {
-    flex-basis: 100%;
-  }
-  .td-app .td-filters input[type='date'] {
-    flex: 1 1 118px;
-  }
   .td-app .td-section li {
     gap: 3px;
     padding-inline: 1px;
-  }
-  .td-app .td-section .td-mark {
-    margin-right: 2px;
   }
   .td-dates {
     gap: 4px;
@@ -703,34 +501,6 @@
   background: var(--tint);
   border-radius: 9px;
 }
-.td-density button,
-.td-revert,
-.td-filter-info button {
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  padding: 4px 10px;
-  font: inherit;
-  font-size: 12px;
-  color: var(--sub);
-  cursor: pointer;
-}
-.td-density [aria-pressed='true'] {
-  background: var(--dsw-alias-bg-base, Canvas);
-  box-shadow: 0 1px 3px #0001;
-  color: var(--accent);
-  font-weight: 600;
-}
-.td-revert,
-.td-filter-info button {
-  color: var(--accent);
-  font-weight: 550;
-}
-.td-revert:hover,
-.td-filter-info button:hover,
-.td-density button:hover {
-  background: var(--tint);
-}
 .td-app header .td-note {
   color: var(--mint);
   padding: 0;
@@ -747,7 +517,6 @@
   flex-wrap: wrap;
 }
 .td-app .td-chips button {
-  padding: 5px 8px;
   gap: 5px;
 }
 .td-chips span {
@@ -759,10 +528,6 @@
   color: var(--sub);
   margin-top: 4px;
 }
-.td-app .td-filters input[type='search'] {
-  order: 2;
-  flex-basis: 100%;
-}
 .td-placement {
   flex-wrap: wrap;
   flex-basis: 100%;
@@ -772,32 +537,13 @@
 .td-placement label {
   margin-left: 6px;
 }
-.td-placement input {
-  width: 64px;
-  min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--fg);
-  background: var(--dsw-alias-bg-base, Canvas);
-  font: inherit;
-  padding: 5px;
-}
 .td-placement small {
   font-size: 12px;
   color: var(--sub);
 }
-.td-app .td-placement .td-go {
-  background: var(--accent);
-  color: var(--dsw-alias-bg-base, Canvas);
-  padding: 4px 10px;
-}
 .td-app .td-section .td-landed:not(.td-source) {
-  background: color-mix(in srgb, var(--mint) 11%, transparent);
+  background: var(--dsw-alias-state-success-tertiary);
   box-shadow: inset 3px 0 var(--mint);
-}
-.td-app .td-placement button:hover:not(:disabled) {
-  background: var(--dsw-alias-bg-base, Canvas);
-  color: var(--accent);
 }
 .td-compact header {
   margin: 0 0 7px;
@@ -810,11 +556,6 @@
   padding: 2px;
   border-radius: 10px;
 }
-.td-compact .td-scopes button {
-  padding: 4px 0;
-  font-size: 13px;
-  border-radius: 7px;
-}
 .td-compact .td-location {
   margin: 4px;
 }
@@ -826,9 +567,6 @@
   padding-bottom: 5px;
   margin-top: 6px;
 }
-.td-compact .td-heading {
-  padding: 5px 4px;
-}
 .td-compact .td-groups {
   max-height: max(250px, 62vh);
 }
@@ -836,9 +574,6 @@
   padding-block: 1px;
   min-height: 32px;
   border-radius: 6px;
-}
-.td-compact .td-section li button:not(.td-mark) {
-  padding-block: 4px;
 }
 .td-compact .td-label strong {
   font-size: 13px;
@@ -859,15 +594,42 @@
   }
   .td-app .td-chips button {
     gap: 3px;
-    padding: 4px;
-    font-size: 12px;
-  }
-  .td-app .td-density button {
-    padding: 4px 6px;
   }
   .td-app .td-actions {
     margin-left: 0;
     box-sizing: border-box;
     min-width: 0;
   }
+}
+
+/* Checkbox keeps a real label for assistive technology. The task title is already visible beside it. */
+.td-app .td-mark {
+  flex: none;
+  position: relative;
+}
+.td-mark > span:last-child {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.td-app .td-number-field {
+  width: 80px;
+}
+.td-app .td-search-field {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.td-app .td-date-field {
+  min-width: 0;
+}
+.td-app .td-heading {
+  justify-content: flex-start;
+}
+.td-scopes button {
+  min-width: 0;
+  white-space: normal;
+  height: auto;
+  min-height: 32px;
 }

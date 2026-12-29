@@ -16,23 +16,23 @@
       "id": "json-format",
       "title": "JSON 格式化",
       "description": "在本地校验、缩进或压缩 JSON 文本。",
-      "version": "2.0.0",
-      "sha256": "fb7b270f64ab72780ff74f90f2924d11a71ed4586bd870e66e6b1ad78ee55024",
+      "version": "2.0.1",
+      "sha256": "2bf61aaea3fb385be95b7a829e1a53f5e307617d17587972e340a54382efc8bc",
       "type": "ui",
       "icon": "braces",
-      "notes": "支持 2 或 4 空格缩进、压缩和撤销，格式错误时保留原文。",
-      "bytes": 2499
+      "notes": "输入区边框、字体与键盘焦点跟随 DSH 主题。",
+      "bytes": 2612
     },
     {
       "id": "text-stats",
       "title": "文本统计",
       "description": "粘贴一段文字，查看字符、非空字符和行数。",
-      "version": "2.0.0",
-      "sha256": "6ac3b12294c5e96568247bc987ad4e9ac35d7dbe11b498669afb2f1bf78920db",
+      "version": "2.0.1",
+      "sha256": "84a1371b20295bf36b72c5f9c4ed8dcf1e0b7420659e5ec76d2111988807f941",
       "type": "ui",
       "icon": "type",
-      "notes": "实时显示字符、非空字符、行数和 UTF-8 字节数，支持撤销清空。",
-      "bytes": 2098
+      "notes": "文本区和统计卡片跟随 DSH 外观与焦点样式。",
+      "bytes": 2204
     }
   ],
   "extensions": [
@@ -185,8 +185,8 @@
       "id": "todo",
       "title": "待办事项",
       "description": "按当前对话、当前工作区或全部任务管理待办。支持批量操作、规划队列、交付验收、今日计划与周报。",
-      "version": "1.7.2",
-      "sha256": "467414bec597a11e23eb6d786d3b2838cd03e87b47af6fe5bea875b3dadff262",
+      "version": "1.7.3",
+      "sha256": "9b916487f46c4eba3bbe505d65a28a3b3b17a9ffa1e09e586559541909be5ccc",
       "type": "bundle",
       "capabilities": {
         "ui": true,
@@ -411,8 +411,8 @@
         "context": true
       },
       "icon": "todo",
-      "notes": "单项排序可直接指定移动项，避免把参考项一起移动。多项仍按原序成组移动。未改变顺序时返回具体原因和纠正提示，保留上次排序的撤销入口。",
-      "bytes": 72669
+      "notes": "使用宿主按钮、勾选框、图标和日期筛选菜单，保留任务操作与快捷键。",
+      "bytes": 67603
     }
   ]
 }

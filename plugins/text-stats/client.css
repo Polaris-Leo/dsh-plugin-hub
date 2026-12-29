@@ -13,16 +13,17 @@
   box-sizing: border-box;
   width: 100%;
   padding: 14px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
+  border: var(--dsh-hairline-width) solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg);
   color: inherit;
-  background: transparent;
+  background: var(--dsw-alias-bg-layer-1);
   font: inherit;
   line-height: 1.6;
   resize: vertical;
 }
 .hub-stats textarea:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: 2px;
 }
 .hub-stats dl {
   display: grid;
@@ -33,7 +34,7 @@
 .hub-stats dl div {
   background: var(--dsw-alias-interactive-bg-hover);
   padding: 12px 16px;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-lg);
 }
 .hub-stats dt {
   color: var(--dsw-alias-label-secondary);

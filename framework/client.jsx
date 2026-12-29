@@ -7,6 +7,7 @@ import {
   Checkbox,
   Modal,
   Switch,
+  Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Feed } from './live.js'
 import { createSessionView } from './session-view.js'
@@ -145,7 +146,10 @@ function State({ row }) {
   const kind = row.status === 'current' && paused ? 'paused' : row.status
   if (kind === 'new') return null
   return (
-    <span className={'ph-state ph-' + kind}>
+    <Tag
+      className="ph-state"
+      tone={{ current: 'success', update: 'info', paused: 'neutral' }[kind] || 'warning'}
+    >
       <Icon
         name={
           kind === 'current'
@@ -159,7 +163,7 @@ function State({ row }) {
         size={13}
       />
       {kind === 'paused' ? '已停用' : labels[kind] + (paused ? ' · 停用' : '')}
-    </span>
+    </Tag>
   )
 }
 function Version({ row }) {
@@ -188,9 +192,9 @@ function Tile({ row, canOpen, act, busy, locked }) {
       <div className="ph-row ph-top">
         <Artwork id={row.id} icon={row.icon} />
         <div className="ph-intro">
-          <button type="button" className="ph-title" onClick={inspect} disabled={!!busy}>
+          <Button size="sm" variant="ghost" type="button" className="ph-title" onClick={inspect} disabled={!!busy}>
             {row.title}
-          </button>
+          </Button>
           <Version row={row} />
         </div>
         <State row={row} />
@@ -234,7 +238,7 @@ function CapabilityBadges({ row }) {
   return (
     <span className="ph-badges">
       {badges(row.capabilities).map((label) => (
-        <span key={label}>{label}</span>
+        <Tag key={label} tone="neutral">{label}</Tag>
       ))}
     </span>
   )
