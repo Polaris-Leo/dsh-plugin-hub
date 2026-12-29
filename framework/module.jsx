@@ -210,7 +210,7 @@ export function Workspace({ connection, feed, market, active, items, switchTo, b
           </Button>
           <nav ref={nav} aria-label="切换子插件" onKeyDown={move}>
             {choices.map((r) => (
-              <button
+              <Button size="sm" variant={r.id === active ? 'primary' : 'ghost'}
                 type="button"
                 key={r.id}
                 aria-pressed={r.id === active}
@@ -219,7 +219,7 @@ export function Workspace({ connection, feed, market, active, items, switchTo, b
               >
                 <Artwork icon={r.icon} id={r.id} />
                 <span>{r.title}</span>
-              </button>
+              </Button>
             ))}
           </nav>
         </header>

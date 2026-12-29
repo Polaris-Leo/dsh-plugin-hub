@@ -1,4 +1,14 @@
-export function controls(React) {
+export function controls(
+  React,
+  { Button, Input, Menu, IconSearchOutlineRegular, IconChevronDownOutlineRegular },
+) {
+  const dates = [
+    ['all', '全部日期'],
+    ['today', '今日到期'],
+    ['late', '已逾期'],
+    ['none', '无截止时间'],
+    ['date', '指定日期'],
+  ].map(([id, label]) => ({ id, label }))
   function Placement({ rows, queue, disabled, move }) {
     const [value, set] = React.useState('')
     const max = queue.length - rows.length + 1
@@ -8,15 +18,16 @@ export function controls(React) {
     const valid = Number.isInteger(+value) && +value >= 1 && +value <= max && !already(+value)
     return (
       <div className="td-placement" role="group" aria-label="调整待完成顺序">
-        <button disabled={disabled || already(1)} onClick={() => move(1)}>
+        <Button size="sm" variant="ghost" disabled={disabled || already(1)} onClick={() => move(1)}>
           移至队首
-        </button>
-        <button disabled={disabled || already(max)} onClick={() => move(max)}>
+        </Button>
+        <Button size="sm" variant="ghost" disabled={disabled || already(max)} onClick={() => move(max)}>
           移至队尾
-        </button>
+        </Button>
         <label>
           第
-          <input
+          <Input
+            className="td-number-field"
             type="number"
             min={1}
             max={max}
@@ -31,9 +42,15 @@ export function controls(React) {
           />
           位
         </label>
-        <button className="td-go" disabled={!valid || disabled} onClick={() => move(+value)}>
+        <Button
+          size="sm"
+          variant="primary"
+          className="td-go"
+          disabled={!valid || disabled}
+          onClick={() => move(+value)}
+        >
           移动
-        </button>
+        </Button>
         <small>
           {rows.length > 1 ? '按原顺序排列 · 起始位置 ' : '可选位置 '}1–{max}
         </small>
@@ -42,11 +59,15 @@ export function controls(React) {
   }
   function Filters({ counts, filter, quick, query, day, busy, update }) {
     const [open, toggle] = React.useState(false)
+    const [showDates, setShowDates] = React.useState(false)
+    const selected = dates.find((item) => item.id === quick) || dates[0]
     return (
       <>
         <div role="group" className="td-chips" aria-label="按状态筛选">
           {counts.map(([key, label, n]) => (
-            <button
+            <Button
+              size="sm"
+              variant={filter === key ? 'primary' : 'ghost'}
               key={key}
               aria-pressed={filter === key}
               disabled={busy}
@@ -54,23 +75,37 @@ export function controls(React) {
             >
               {label}
               <span>{n}</span>
-            </button>
+            </Button>
           ))}
         </div>
-        <select
-          aria-label="截止日期快筛"
-          disabled={busy}
-          value={quick}
-          onChange={(e) => update({ quick: e.target.value, day: '' })}
-        >
-          <option value="">全部日期</option>
-          <option value="today">今日到期</option>
-          <option value="late">已逾期</option>
-          <option value="none">无截止时间</option>
-          <option value="date">指定日期</option>
-        </select>
+        <Menu
+          open={showDates}
+          portal
+          autoFocus
+          selectedId={selected.id}
+          items={dates}
+          onClose={() => setShowDates(false)}
+          onSelect={(id) => {
+            setShowDates(false)
+            update({ quick: id === 'all' ? '' : id, day: '' })
+          }}
+          anchor={
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              aria-label="截止日期快筛"
+              aria-haspopup="menu"
+              aria-expanded={showDates}
+              onClick={() => setShowDates(!showDates)}
+            >
+              {selected.label} <IconChevronDownOutlineRegular size={14} />
+            </Button>
+          }
+        />
         {quick === 'date' && (
-          <input
+          <Input
+            className="td-date-field"
             aria-label="按截止日期筛选"
             type="date"
             value={day}
@@ -78,7 +113,9 @@ export function controls(React) {
             onChange={(e) => update({ day: e.target.value })}
           />
         )}
-        <button
+        <Button
+          size="sm"
+          variant="ghost"
           aria-label="搜索任务"
           title="搜索任务"
           aria-expanded={open || !!query}
@@ -88,21 +125,11 @@ export function controls(React) {
             if (query) update({ query: '' })
           }}
         >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            aria-hidden="true"
-          >
-            <circle cx="10" cy="10" r="7" />
-            <path d="m15 15 6 6" />
-          </svg>
-        </button>
+          <IconSearchOutlineRegular size={16} />
+        </Button>
         {(open || !!query) && (
-          <input
+          <Input
+            className="td-search-field"
             type="search"
             autoFocus
             aria-label="搜索当前范围"

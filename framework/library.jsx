@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Input, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Artwork, Icon } from './icons.jsx'
 import { hasPanel, badges, entryName, actions, issueLabels, libraryRows, primary } from './view.js'
 import { kind } from './module.jsx'
@@ -11,7 +11,7 @@ export function Navigation({ market, navigate, disabled }) {
         [false, 'grid', '已安装'],
         [true, 'store', '子插件市场'],
       ].map(([value, icon, label]) => (
-        <button
+        <Button size="sm" variant={market === value ? 'primary' : 'ghost'}
           key={label}
           type="button"
           aria-current={market === value ? 'page' : undefined}
@@ -22,7 +22,7 @@ export function Navigation({ market, navigate, disabled }) {
         >
           <Icon name={icon} size={17} />
           {label}
-        </button>
+        </Button>
       ))}
     </nav>
   )
@@ -53,7 +53,7 @@ function Launcher({ row, locked, busy, act }) {
       className={'ph-launcher' + (!usable ? ' ph-inactive' : '')}
       data-plugin={row.id}
     >
-      <button
+      <Button size="sm" variant="ghost"
         type="button"
         className="ph-launch"
         aria-label={actions[action] || (!hasPanel(row) ? '查看用法' : '查看详情')}
@@ -82,7 +82,7 @@ function Launcher({ row, locked, busy, act }) {
         {row.capabilities && (
           <span className="ph-badges">
             {badges(row.capabilities).map((label) => (
-              <span key={label}>{label}</span>
+              <Tag key={label} tone="neutral">{label}</Tag>
             ))}
           </span>
         )}
@@ -90,9 +90,9 @@ function Launcher({ row, locked, busy, act }) {
           {actions[action] || (!hasPanel(row) ? '查看用法' : '查看详情')}
           <Icon name="arrow" size={15} />
         </span>
-      </button>
+      </Button>
       {!row.broken && (
-        <button
+        <Button size="sm" variant={row.pinned ? 'primary' : 'ghost'}
           type="button"
           className="ph-pin"
           title={actions[pin]}
@@ -102,11 +102,11 @@ function Launcher({ row, locked, busy, act }) {
           onClick={() => act(pin, row)}
         >
           <Icon name="pin" size={16} />
-        </button>
+        </Button>
       )}
-      <button type="button" className="ph-manage" onClick={() => act('inspect', row)} disabled={!!busy}>
+      <Button size="sm" variant="ghost" type="button" className="ph-manage" onClick={() => act('inspect', row)} disabled={!!busy}>
         管理
-      </button>
+      </Button>
     </article>
   )
 }
