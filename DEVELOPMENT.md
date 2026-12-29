@@ -1,7 +1,15 @@
-# DSH 子插件中心开发指南 · v0.8.6
+# DSH 子插件中心开发指南 · v0.8.7
 
 <!-- original-only -->
 新建独立框架或按现有范式增加子模块时，先看[框架与子模块开发范式](docs/pattern.md)。新框架从 `npm run framework:new -- reading --title 阅读中心` 开始。已有框架直接在其项目中运行 `module:new`。
+
+跨设备开发请使用同仓库的 [dsh-hub-dev](skills/dsh-hub-dev/SKILL.md)，见[安装与示例](docs/pattern.md#交给另一台设备上的-agent)。
+
+### 发布时同步开发技能
+
+1. 框架改动运行 `npm run skill:sync`。子插件改动运行 `npm run market`，成功后会自动同步技能。技能使用同一份生成器输入清单。`assets/framework.json.gz` 只收录生成空框架所需的源码，`assets/versions.json` 记录框架版本、宿主范围和当前市场归档摘要。不要手工修改生成文件。
+2. 更新接入契约时同步检查技能正文、参考文档和验证脚本。执行 `npm run skill:check`、`npm test` 和 `npm pack --dry-run`。CI 从 Git 单独导出技能目录，验证从空项目到第一个模块的流程。
+3. 将技能变更和对应框架或市场变更一起提交。完整开发包从同一发布提交执行 `git archive --format=zip --prefix=dsh-plugin-hub/ -o ../dsh-plugin-hub-devkit.zip HEAD`，保留整个 skills/dsh-hub-dev 目录。技能沿用仓库提交更新，无需单独发版。框架运行包和业务市场都不预装开发技能。
 <!-- end-original -->
 
 一套 DSH 框架管理多个子模块。框架只提供运行环境、已安装页和市场。模块单独构建，用户安装时才加载，升级一个模块通常无需重打框架包。

@@ -21,22 +21,32 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm run module:check
+      - run: npm run skill:check
       - run: npm run market
       - name: Verify committed market matches sources
         run: |
-          git diff --exit-code --stat -- market
-          test -z "$(git ls-files --others --exclude-standard -- market)"
+          git diff --exit-code --stat -- market skills/dsh-hub-dev
+          test -z "$(git ls-files --others --exclude-standard -- market skills/dsh-hub-dev)"
+          node skills/dsh-hub-dev/scripts/check.mjs --market
       - run: npm test
-      - run: npm pack --dry-run
+      - name: Verify the runtime package stays independent of the development skill
+        run: |
+          npm pack --dry-run --json > "$RUNNER_TEMP/hub-pack.json"
+          node -e 'const [pkg] = require(process.argv[1]); if (pkg.files.some(f => /^(skills|plugins|market|scripts)\//.test(f.path))) process.exit(1)' "$RUNNER_TEMP/hub-pack.json"
       - name: Verify an independent framework and its first module
         run: |
-          npm run framework:new -- reading --title 阅读中心 --out "$RUNNER_TEMP/dsh-reading-hub"
+          git archive HEAD skills/dsh-hub-dev | tar -x -C "$RUNNER_TEMP" --strip-components=1
+          skill="$RUNNER_TEMP/dsh-hub-dev/scripts"
+          node "$skill/new-framework.mjs" reading --title 阅读中心 --out "$RUNNER_TEMP/dsh-reading-hub"
           cd "$RUNNER_TEMP/dsh-reading-hub"
           npm ci
+          node "$skill/check.mjs" --empty --market
           npm run module:check
           npm test
           npm run module:new -- reading-count --title 阅读计数 --with ui,service,tools,skills
           npm run module:check
           npm run market
+          node "$skill/check.mjs" --module reading-count --market
+          node "$skill/smoke.mjs" reading-count
           npm test
           npm pack --dry-run

@@ -1,0 +1,36 @@
+{
+  "framework": "0.8.7",
+  "dsh": ">=0.4.0-rc.1 <0.5.0-0",
+  "modules": [
+    {
+      "id": "focus-timer",
+      "version": "1.0.0",
+      "sha256": "f2a2b20e7b77e30c52a81d33367a6a12a5b9f02c09dcc8dc0c85e48f8eaaa8df"
+    },
+    {
+      "id": "json-format",
+      "version": "2.0.1",
+      "sha256": "2bf61aaea3fb385be95b7a829e1a53f5e307617d17587972e340a54382efc8bc"
+    },
+    {
+      "id": "meeting-notes",
+      "version": "1.0.0",
+      "sha256": "b9f6e461bc6480dad551c345074c167170a120cac0fd27367dc8e90aa0df0ddd"
+    },
+    {
+      "id": "text-metrics",
+      "version": "1.0.0",
+      "sha256": "f8f9cfc1708df9ad8b60887f586b9903aa7e5db21debe38d2c636ba2f8a4ec15"
+    },
+    {
+      "id": "text-stats",
+      "version": "2.0.1",
+      "sha256": "84a1371b20295bf36b72c5f9c4ed8dcf1e0b7420659e5ec76d2111988807f941"
+    },
+    {
+      "id": "todo",
+      "version": "1.7.3",
+      "sha256": "9b916487f46c4eba3bbe505d65a28a3b3b17a9ffa1e09e586559541909be5ccc"
+    }
+  ]
+}

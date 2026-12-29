@@ -1,6 +1,6 @@
 {
   "name": "@nakiripolaris/dsh-plugin-hub",
-  "version": "0.8.6",
+  "version": "0.8.7",
   "description": "子插件中心 · 使用和管理已安装的子插件，在市场中发现和更新模块",
   "repository": {
     "type": "git",
@@ -60,8 +60,11 @@
     "module:new": "node scripts/create-module.mjs",
     "module:check": "node scripts/market.mjs --check",
     "market": "node scripts/market.mjs",
+    "postmarket": "npm run skill:sync",
+    "skill:sync": "node scripts/sync-hub-skill.mjs",
+    "skill:check": "node scripts/sync-hub-skill.mjs --check",
     "test": "node --test",
-    "prepack": "npm run build",
+    "prepack": "npm run skill:check && npm run build",
     "demo": "npm run market && node scripts/demo.mjs"
   },
   "devDependencies": {

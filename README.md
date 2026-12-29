@@ -4,18 +4,22 @@
 
 ## 安装
 
-1. 在 DSH 插件安装页输入 `@nakiripolaris/dsh-plugin-hub@0.8.6`。也可以退出对应宿主后，按使用的配置选择一条命令。
+1. 从 [GitHub Release v0.8.7](https://github.com/Polaris-Leo/dsh-plugin-hub/releases/tag/v0.8.7) 下载框架安装包 [nakiripolaris-dsh-plugin-hub-0.8.7.tgz](https://github.com/Polaris-Leo/dsh-plugin-hub/releases/download/v0.8.7/nakiripolaris-dsh-plugin-hub-0.8.7.tgz)，保留在固定路径，无需解压。此版本仅通过 GitHub 发布。
+
+2. 在 DSH 插件安装页选择本地安装包。如果使用命令行，请先退出对应宿主，将下方路径替换为实际绝对路径，按配置选择一条命令。
 
    ```sh
-   dsh plugin --profile desktop add @nakiripolaris/dsh-plugin-hub@0.8.6 --ignore-scripts
-   dsh plugin --profile web add @nakiripolaris/dsh-plugin-hub@0.8.6 --ignore-scripts
+   dsh plugin --profile desktop add "/path/to/nakiripolaris-dsh-plugin-hub-0.8.7.tgz" --ignore-scripts
+   dsh plugin --profile web add "/path/to/nakiripolaris-dsh-plugin-hub-0.8.7.tgz" --ignore-scripts
    ```
 
-2. 重启宿主，确认「子插件中心」已启用。开发者可从 [源码仓库](https://github.com/Polaris-Leo/dsh-plugin-hub) 获取配套开发工具。
-
-3. 打开「插件 → 子插件中心 → 子插件市场」，按需安装子插件。首次安装不预装任何模块，默认从 [Polaris-Leo/dsh-plugin-hub 的市场目录](https://github.com/Polaris-Leo/dsh-plugin-hub/tree/main/market) 读取。已保存的仓库选择优先，开发环境还可以通过 `DSH_HUB_DIR` 指定本地仓库。
+3. 重启宿主，确认「子插件中心」已启用。打开「插件 → 子插件中心 → 子插件市场」，按需安装子插件。首次安装不预装任何模块，默认从 [Polaris-Leo/dsh-plugin-hub 的市场目录](https://github.com/Polaris-Leo/dsh-plugin-hub/tree/main/market) 读取。已保存的仓库选择优先，开发环境还可以通过 `DSH_HUB_DIR` 指定本地仓库。
 
 框架声明支持 DSH `>=0.4.0-rc.1 <0.5.0-0` 和 Node.js `^22.19.0 || >=24`。访问在线市场需要能连接 `raw.githubusercontent.com`。已安装的模块可以离线打开。
+
+## 子插件中心 v0.8.7 更新
+
+新增开发技能 [dsh-hub-dev](https://github.com/Polaris-Leo/dsh-plugin-hub/tree/v0.8.7/skills/dsh-hub-dev)。在「Git 技能」选择本仓库的 `skills/dsh-hub-dev` 子目录，或从[完整开发包](https://github.com/Polaris-Leo/dsh-plugin-hub/releases/download/v0.8.7/dsh-plugin-hub-0.8.7-devkit.zip)中复制整个技能目录，即可创建独立框架、开发子插件和核验市场。框架安装包不预装开发技能。本次保留 v0.8.6 仓库中的六个子插件、市场归档和调用名。
 
 ## 子插件中心 v0.8.6 更新
 
@@ -57,7 +61,7 @@
 
 ## 从旧版升级
 
-1. 要使用多窗口保护和单个子插件的故障恢复功能，请在 DSH 0.4 系列中启用 **子插件中心 v0.8.6**。请先保存未提交的输入，再用原 DSH 配置安装新版框架。升级会重载页面，原市场、已装模块、任务、启用和置顶状态会保留。
+1. 要使用多窗口保护和单个子插件的故障恢复功能，请在 DSH 0.4 系列中启用 **子插件中心 v0.8.7**。请先保存未提交的输入，再用原 DSH 配置安装新版框架。升级会重载页面，原市场、已装模块、任务、启用和置顶状态会保留。
 2. 打开「子插件中心 → 子插件市场 → 检查更新」，将「待办事项」升级至 **v1.7.3**。如已安装 JSON 格式化或文本统计，可分别升级到 **v2.0.1**。框架 v0.7.x 仍会看到兼容的 v1.4.0。
 3. 打开「待办事项 → 全部」查看旧任务。已有任务保留原归属。v1.5.0 之前创建且尚未指定归属的任务，可按需从行尾菜单移到当前对话或工作区。工具默认只处理本次对话，详情见[任务范围](#待办-150-的任务范围)。
 
@@ -144,6 +148,8 @@
 - 调用 `hub_todo_complete` 和 `hub_todo_next` 时，传入清单中目标的 `id` 和 `revision`。领取时目标必须仍是当前已领取项或下一个可领取项。遇到冲突先核对新快照，不盲目重试。
 
 ## 开发独立框架或子模块
+
+开发 Skill [dsh-hub-dev](skills/dsh-hub-dev/SKILL.md) 随本仓库的框架和子插件更新。在 DSH 的「Git 技能」中添加 `Polaris-Leo/dsh-plugin-hub`，子目录填 `skills/dsh-hub-dev`。其他 Agent 可直接使用完整开发包中的同名目录。安装后可以说「使用 dsh-hub-dev 创建阅读中心，增加一个带页面、持久化服务、查询工具和摘要技能的阅读记录子插件」。[查看安装与示例](docs/pattern.md#交给另一台设备上的-agent)。
 
 需要复用这套架构时，请看[框架与子模块开发范式](docs/pattern.md)。源码中的 `framework:new` 可生成独立空框架，`module:new` 可在目标框架内创建业务模块。
 

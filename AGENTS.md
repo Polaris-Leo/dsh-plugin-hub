@@ -2,9 +2,10 @@
 
 <!-- original-only -->
 新建独立框架或按现有范式增加子模块时，先看[框架与子模块开发范式](docs/pattern.md)。新框架从 `npm run framework:new -- reading --title 阅读中心` 开始。已有框架直接在其项目中运行 `module:new`。
+面向其他设备的开发技能在 [skills/dsh-hub-dev](skills/dsh-hub-dev/SKILL.md)。修改框架生成器、模板或接入契约时同步维护技能，执行 `npm run skill:sync`。构建市场会自动同步。发布前运行 `npm run skill:check`，将技能变更纳入同一提交和完整开发包，见[同步步骤](DEVELOPMENT.md#发布时同步开发技能)。
 <!-- end-original -->
 
-适用于 `@nakiripolaris/dsh-plugin-hub` v0.8.6 仓库。所有命令从含 `package.json` 和 `plugins/` 的根目录执行。用户说「子插件」「子模块」时，默认目标是框架内部模块。只给框架本身配置 DSH 组合包、Cordis 和宿主入口。
+适用于 `@nakiripolaris/dsh-plugin-hub` v0.8.7 仓库。所有命令从含 `package.json` 和 `plugins/` 的根目录执行。用户说「子插件」「子模块」时，默认目标是框架内部模块。只给框架本身配置 DSH 组合包、Cordis 和宿主入口。
 
 ## 操作顺序
 
