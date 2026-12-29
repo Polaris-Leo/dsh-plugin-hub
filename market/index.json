@@ -16,23 +16,23 @@
       "id": "json-format",
       "title": "JSON 格式化",
       "description": "在本地校验、缩进或压缩 JSON 文本。",
-      "version": "2.0.1",
-      "sha256": "2bf61aaea3fb385be95b7a829e1a53f5e307617d17587972e340a54382efc8bc",
+      "version": "2.1.0",
+      "sha256": "8cf905a653df71319ce15fbd304f07edd667d2b860ed71fce96a2327e088e51e",
       "type": "ui",
       "icon": "braces",
-      "notes": "输入区边框、字体与键盘焦点跟随 DSH 主题。",
-      "bytes": 2612
+      "notes": "工具栏移到编辑区上方。格式化或压缩后可对照上一步原文，窄窗口自动上下排列。",
+      "bytes": 3715
     },
     {
       "id": "text-stats",
       "title": "文本统计",
       "description": "粘贴一段文字，查看字符、非空字符和行数。",
-      "version": "2.0.1",
-      "sha256": "84a1371b20295bf36b72c5f9c4ed8dcf1e0b7420659e5ec76d2111988807f941",
+      "version": "2.1.0",
+      "sha256": "64edeb67c912dadb50a9eda6f38a6054519f45d107682fe0257efd1869ae484f",
       "type": "ui",
       "icon": "type",
-      "notes": "文本区和统计卡片跟随 DSH 外观与焦点样式。",
-      "bytes": 2204
+      "notes": "宽窗口中边输入边查看右侧统计，窄窗口自动将四项统计移到文本下方。保留清空和撤销。",
+      "bytes": 2836
     }
   ],
   "extensions": [

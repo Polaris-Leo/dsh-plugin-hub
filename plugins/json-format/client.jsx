@@ -4,11 +4,13 @@ export default function create(React, { Button, SegmentedControl }) {
     const [previous, save] = React.useState('')
     const [error, fail] = React.useState('')
     const [width, change] = React.useState('2')
+    const [compare, setCompare] = React.useState(false)
     const uid = React.useId()
     function replace(text) {
       set(text)
       fail('')
       save('')
+      setCompare(false)
     }
     function format(indent) {
       try {
@@ -41,19 +43,7 @@ export default function create(React, { Button, SegmentedControl }) {
             onChange={change}
           />
         </header>
-        <div role="tabpanel" id={uid + '-' + width + '-panel'} aria-labelledby={uid + '-' + width}>
-          <textarea
-            rows={9}
-            spellCheck={false}
-            aria-label="JSON 文本"
-            aria-invalid={!!error}
-            value={value}
-            onChange={(e) => replace(e.target.value)}
-            placeholder="在此粘贴 JSON…"
-          />
-        </div>
-        {error && <p role="alert">{error}</p>}
-        <footer>
+        <div className="hub-json-actions" role="group" aria-label="JSON 操作">
           <Button size="sm" variant="primary" disabled={!value.trim()} onClick={() => format(Number(width))}>
             格式化
           </Button>
@@ -65,7 +55,48 @@ export default function create(React, { Button, SegmentedControl }) {
               撤销
             </Button>
           )}
-        </footer>
+          {previous && (
+            <Button
+              size="sm"
+              variant={compare ? 'primary' : 'ghost'}
+              aria-pressed={compare}
+              onClick={() => setCompare(!compare)}
+            >
+              对照原文
+            </Button>
+          )}
+        </div>
+        <div
+          className="hub-json-editors"
+          role="tabpanel"
+          id={uid + '-' + width + '-panel'}
+          aria-labelledby={uid + '-' + width}
+        >
+          {previous && compare && (
+            <label>
+              上一步原文
+              <textarea readOnly rows={12} spellCheck={false} value={previous} />
+            </label>
+          )}
+          <label>
+            {previous && compare && '当前结果'}
+            <textarea
+              rows={12}
+              spellCheck={false}
+              aria-label="JSON 文本"
+              aria-invalid={!!error}
+              aria-describedby={error ? uid + '-error' : undefined}
+              value={value}
+              onChange={(e) => replace(e.target.value)}
+              placeholder="在此粘贴 JSON…"
+            />
+          </label>
+        </div>
+        {error && (
+          <p role="alert" id={uid + '-error'}>
+            {error}
+          </p>
+        )}
         <p>使用 JavaScript 数值精度，重复键只保留最后一个值。</p>
       </section>
     )
