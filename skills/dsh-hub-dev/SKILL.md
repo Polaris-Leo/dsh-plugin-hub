@@ -1,6 +1,6 @@
 ---
 name: dsh-hub-dev
-description: 使用 DeepSeek Harness 的 dsh-plugin-hub 范式创建独立的 DSH 框架插件、内部子插件市场和子模块，或给原版及派生框架增加、升级、验证 UI、后台服务、Tools 和 Skills。适用于 framework:new、module:new 和多模块共存。不用于普通单体插件、单独编写 Agent Skill 或管理已安装插件。
+description: 使用 DeepSeek Harness 的 dsh-plugin-hub 范式创建独立的 DSH 框架插件、内部子插件市场和子模块，或给原版及派生框架增加、升级、验证 UI、后台服务、Tools 和 Skills。适用于 framework:new、module:new、多模块共存、子插件间只读数据共享和事件驱动即时同步。不用于普通单体插件、单独编写 Agent Skill 或管理已安装插件。
 ---
 
 # DSH 框架与子插件开发
@@ -12,6 +12,7 @@ description: 使用 DeepSeek Harness 的 dsh-plugin-hub 范式创建独立的 DS
 | 新的独立入口、市场和数据 | 按下文从空框架开始。要求完整业务时，在生成的项目里继续实现模块 |
 | 给现有中心增加功能 | 直接进入用户指定的目标框架，跳到「实现子插件」 |
 | 修改已存在的模块 | 先检查 `plugins/<id>/`、历史市场归档、数据和会话调用名，原地演进 |
+| 多个子插件共用数据、统计随记录变化 | 先读[共享与即时同步](references/sharing.md)，使用来源授权和读者字段声明 |
 | 多个模块都需要新的框架机制 | 先证实接入契约无法满足，再读目标的 `docs/framework.md`，一起更新运行时、校验、生成器、说明和回归测试 |
 
 只在目标有歧义且会影响仓库或安装边界时询问。先读目标的 `AGENTS.md`、`DEVELOPMENT.md`、`package.json`、`framework/identity.json`，有 `docs/pattern.md` 时也读它。尊重用户未提交的改动。不要假设当前目录、包名前缀或市场指向原版。
@@ -45,6 +46,10 @@ npm run module:new -- reading-log --title "阅读记录" --with ui,service,tools
 - 一个业务只建一份 `plugins/<id>/module.json`。逐项实现用户要求的功能，替换脚手架的计数逻辑、参数、占位描述、技能正文与测试。不要为模块创建 npm 包、Cordis 行或管理 RPC。
 - 复用目标 DSH 的官方组件和主题。UI 与会话共享状态走同一服务。按上下文隔离数据，写后事件通知、隐藏退订。技能正文引用预检给出的真实工具名。
 - 已分发模块改动时提高模块版本，保留旧数据与调用名。检查有无兼容归档。普通业务改动不联动修改框架版本。
+
+## 跨模块共享
+
+先检查目标框架是否支持共享视图。符合条件时按[双模块示例与验收步骤](references/sharing.md)生成一对模块。用 `--share-with <读者ID>` 和 `--read-from <来源ID>`，两端均需 service。单一来源写入，读者按需 `await store.readShared(from, name)`。不要硬编码文件路径、调用管理 RPC 或增加轮询。缺少来源、数据为空和读取失败是三种状态。对话和工作区隔离数据禁止通过全局共享接口转发。
 
 ## 验收与交付
 

@@ -63,6 +63,15 @@
     }
   ],
   "$defs": {
+    "viewFields": {
+      "type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true,
+      "items": { "$ref": "#/$defs/viewField" }
+    },
+    "viewField": {
+      "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,47}$",
+      "not": { "enum": ["constructor", "prototype"] }
+    },
+    "viewName": { "type": "string", "$ref": "#/$defs/identifier", "maxLength": 48 },
     "shortText": {
       "type": "string",
       "maxLength": 240,
@@ -153,6 +162,32 @@
           "required": ["entry"],
           "properties": {
             "entry": { "$ref": "#/$defs/path", "description": "后台服务入口，导出 activate(store)。" },
+            "provides": {
+              "type": "array", "minItems": 1, "maxItems": 16,
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["name", "fields", "readers"],
+                "properties": {
+                  "name": { "$ref": "#/$defs/viewName" },
+                  "key": { "$ref": "#/$defs/viewField" },
+                  "fields": { "$ref": "#/$defs/viewFields" },
+                  "readers": {
+                    "type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true,
+                    "items": { "$ref": "#/$defs/viewName" }
+                  }
+                }
+              }
+            },
+            "consumes": {
+              "type": "array", "minItems": 1, "maxItems": 16,
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["from", "name", "fields"],
+                "properties": {
+                  "name": { "$ref": "#/$defs/viewName" },
+                  "from": { "$ref": "#/$defs/viewName" },
+                  "fields": { "$ref": "#/$defs/viewFields" }
+                }
+              }
+            },
             "context": { "const": true, "description": "按调用提供 DSH 当前对话和工作区标识。" }
           }
         },

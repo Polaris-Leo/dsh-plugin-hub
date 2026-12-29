@@ -12,7 +12,7 @@ import {
 import { registerSurfaces } from './surfaces.jsx'
 import { createClientFeed } from './live.js'
 import { createSessionView } from './session-view.js'
-import { Batch } from './batch.jsx'
+import { Batch, SharingDetails } from './batch.jsx'
 import {
   hasPanel,
   sessionPanel,
@@ -321,8 +321,12 @@ function Sheet({ market, dialog, source, close, act, commit, locked, canOpen }) 
         {remove ? (
           <>
             <p>
-              确定从当前配置卸载「{row.title}」吗？所有使用此配置的会话都将失去该功能。其他子插件不受影响。
+              确定从当前配置卸载「{row.title}」吗？所有使用此配置的会话都将失去该功能。
+              {row.installedCapabilities?.provides && '以下模块将无法再读取此来源的共享数据。'}
             </p>
+            {row.installedCapabilities?.provides?.map(v => (
+              <p key={v.name}>{v.name} · {v.readers.join('、')}</p>
+            ))}
             {row.capabilities?.service && (
               <Checkbox label="同时永久删除此子插件的本地数据（默认保留）" checked={purge} onChange={clear} />
             )}
@@ -365,6 +369,7 @@ function Sheet({ market, dialog, source, close, act, commit, locked, canOpen }) 
                     · 数据保存在本机，卸载时可选择清除。
                   </p>
                 )}
+                <SharingDetails capabilities={row.capabilities} />
                 {names(row).length > 0 && (
                   <div className="ph-info ph-entries">
                     {names(row).map((x) => (

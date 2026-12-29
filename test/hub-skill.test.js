@@ -65,3 +65,50 @@ test('开发技能按目标前缀验证市场，识别旧工具名、过期条�
   assert.throws(() => check(project, '--market'))
   assert.deepEqual(await readFile(path), bytes)
 })
+
+test('离线 Skill 成对生成共享模块，预检拒绝缺少授权，真实 Worker 共用数据', async t => {
+  const cwd = await mkdtemp(join(tmpdir(), 'hub-shared-'))
+  t.after(() => rm(cwd, { recursive:true, force:true }))
+  run(cwd, join(skill, 'new-framework.mjs'), 'shelf', '--out', 'kit')
+  const project = join(cwd, 'kit')
+  await symlink(resolve('node_modules'), join(project, 'node_modules'), 'junction')
+  const create = (...args) => run(project, 'scripts/create-module.mjs', ...args)
+  assert.throws(() => create('stats','--read-from','log'))
+  create('stats','--with','ui,service,tools,skills','--read-from','log')
+  assert.throws(() => check(project))
+  create('log','--with','ui,service,tools,skills','--share-with','stats')
+  const path = join(project, 'plugins/stats/module.json')
+  const text = await readFile(path, 'utf8')
+  await writeFile(path, text.replace('"count"', '"private"'))
+  assert.throws(() => check(project))
+  await writeFile(path, text)
+  run(project,'scripts/market.mjs')
+  const { modules: rows, sharing } = check(project,'--market')
+  assert.deepEqual(sharing, [{from:'log', name:'counter-v1', to:'stats', fields:['count']}])
+  assert.deepEqual(rows.map(r => r.api), [3,3])
+  assert.equal(rows[1].consumes[0].from,'log')
+  const index = JSON.parse(await readFile(join(project,'market/index.json')))
+  assert.equal(index.bundles.length,0)
+  assert.equal(index.sharedBundles.length,2)
+  const { pathToFileURL } = await import('node:url')
+  const load = file => import(pathToFileURL(join(project,'framework',file)))
+  const { Hub } = await load('index.js')
+  const { Contributions } = await load('contributions.js')
+  const hub = new Hub(cwd,project)
+  const tools = new Map()
+  const signal = new AbortController().signal
+  let skills
+  hub.extensions = new Contributions({
+    tools: { register(tool){ tools.set(tool.name,tool); return () => tools.delete(tool.name) } },
+    skills: { registerProvider(fn){ skills = fn({ signal, invalidate(){} }) } }, emit(){}
+  })
+  try {
+    for (const row of (await hub.list()).items) await hub.change('install',row)
+    const source = (await hub.library()).items.find(r => r.id === 'log')
+    await hub.call({ ...source, method:'run' })
+    const result = await tools.get('shelf_stats_read').execute({}, { signal })
+    assert.deepEqual(JSON.parse(result),{ available:true,count:1 })
+    const skill = (await skills.list()).find(s => s.name === 'shelf-stats-summary')
+    assert.match((await skills.get(skill)).content,/shelf_stats_read/)
+  } finally { await hub.dispose() }
+})

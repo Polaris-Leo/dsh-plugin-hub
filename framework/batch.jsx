@@ -3,6 +3,21 @@ import { Button, Checkbox, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { badges, names } from './view.js'
 import { Icon } from './icons.jsx'
 
+export function SharingDetails({ capabilities }) {
+  if (!capabilities?.provides && !capabilities?.consumes) return null
+  return (
+    <div className="ph-info">
+      {capabilities.provides?.map(v => (
+        <p key={v.name}>向 {v.readers.join('、')} 共享 {v.name} 的字段 {v.fields.join('、')}。</p>
+      ))}
+      {capabilities.consumes?.map(v => (
+        <p key={v.from + '/' + v.name}>只读 {v.from} 的 {v.name}，字段为 {v.fields.join('、')}。</p>
+      ))}
+      按当前配置共享。停用来源后仍可读取历史，卸载来源后停止共享。
+    </div>
+  )
+}
+
 export function Batch({ rows, source, close, run }) {
   const [chosen, select] = React.useState(() => new Set(rows.map((r) => r.id)))
   const count = chosen.size
@@ -76,6 +91,7 @@ export function Batch({ rows, source, close, run }) {
                     .join('、')}
                 </p>
               )}
+              <SharingDetails capabilities={r.capabilities} />
               {r.notes && <p>{r.notes}</p>}
               <details>
                 <summary>查看归档校验值</summary>

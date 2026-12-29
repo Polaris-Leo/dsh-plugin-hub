@@ -1,3 +1,4 @@
+import { grant, project } from './sharing.js'
 import identity from './identity.json' with { type: 'json' }
 import { mkdir, open, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -125,6 +126,39 @@ export class Hub {
     check(validId(id))
     return join(this.dir, 'data', id + '.json')
   }
+  // Contracts are per profile and change only with committed installations.
+  // Disabled providers retain their last persisted snapshot until removal.
+  #views = new Map()
+  async #readShared(service, id, from, name) {
+    const request = service.consumes.find(r => r.from === from && r.name === name)
+    check(request && this.running.get(id) === service && !service.paused)
+    const views = this.#views.get(from)
+    const view = grant(views, id, request)
+    if (!view) return { available: false }
+    let rows
+    try {
+      const value = JSON.parse(await readFile(this.storage(from), 'utf8'))
+      rows = project(value, view, request.fields)
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+      rows = []
+    }
+    // Recheck both ends after I/O, including remove + reinstall of the same version.
+    check(!this.closed && this.running.get(id) === service && !service.paused)
+    if (views !== this.#views.get(from)) return { available: false }
+    return { available: true, rows }
+  }
+  #refreshReaders(from, previous) {
+    const views = this.#views.get(from)
+    if (!views && !previous) return
+    for (const [id, service] of this.running) {
+      if (service.stopping) continue
+      const affected = service.consumes?.some(r => r.from === from &&
+        (grant(views, id, r) || grant(previous, id, r)))
+      // One hop only: refreshing a reader is not a write by that reader.
+      if (affected) service.refresh()
+    }
+  }
   async prepare(record) {
     if (!record?.enabled) return
     const { tools, skills } = contributions(record)
@@ -141,10 +175,14 @@ export class Hub {
     if (!record.data.host || record.item.type === 'tool') return
     const storage = record.item.capabilities?.service ? this.storage(record.item.id) : undefined
     if (storage) await mkdir(join(this.dir, 'data'), { recursive: true, mode: 0o700 })
-    const service = new Service(record.data.host, record.item.sha256, storage)
+    const consumes = record.item.capabilities?.consumes
+    const service = new Service(record.data.host, record.item.sha256, storage, !!consumes)
     await service.ready
     const { item, enabled } = record
     const id = item.id
+    service.consumes = consumes
+    if (consumes) service.readShared = (from, name) => this.#readShared(service, id, from, name)
+    service.refresh = () => this.events.publish({ type: 'data', id, localRevision: this.#revision({ item, enabled }) })
     service.notify = (type) => {
       if (this.running.get(id) !== service || this.closed) return
       // swap() removes the old instance before stopping it. Only a live failure gets here.
@@ -155,11 +193,13 @@ export class Hub {
           // An exception in host cleanup must not escape the worker's exit handler.
         }
       }
-      this.events.publish(type === 'data' ? { type, id, localRevision: this.#revision({ item, enabled }) } : { type })
+      if (type === 'data') service.refresh()
+      else this.events.publish({ type })
+      if (type === 'data' || type === 'library') this.#refreshReaders(id)
     }
     return service
   }
-  async swap(id, service) {
+  async swap(id, service, views) {
     const previous = this.running.get(id)
     if (!this.closed) this.#instances.set(id, randomUUID())
     this.running.delete(id)
@@ -167,6 +207,10 @@ export class Hub {
       if (this.closed) await service.stop()
       else this.running.set(id, service)
     }
+    const old = this.#views.get(id)
+    if (views && !this.closed) this.#views.set(id, views)
+    else this.#views.delete(id)
+    if (!this.closed) this.#refreshReaders(id, old)
     await previous?.stop()
   }
   async loadInstalled(record, signal = idle) {
@@ -177,14 +221,18 @@ export class Hub {
       signal.throwIfAborted()
       check(!this.closed && !worker?.stopping, changed)
       this.extensions?.replace(id, record, worker)
-      await this.swap(id, worker)
+      await this.swap(id, worker, record.item.capabilities?.provides)
     } catch (error) {
       await worker?.stop()
       throw error
     }
   }
   async start() {
-    for (const r of (await this.inventory()).values()) {
+    const installed = await this.inventory()
+    for (const { item } of installed.values()) {
+      if (item.capabilities?.provides) this.#views.set(item.id, item.capabilities.provides)
+    }
+    for (const r of installed.values()) {
       if (this.closed) return
       // A failed module remains visible for manual recovery and cannot block its siblings.
       if (r.enabled) await this.loadInstalled(r).catch(() => {})
@@ -413,7 +461,7 @@ export class Hub {
         await service?.stop()
         throw e
       }
-      await this.swap(id, service)
+      await this.swap(id, service, next.item.capabilities?.provides)
       return note
     } finally {
       await lock.close()

@@ -1,3 +1,4 @@
+import { sharing } from './sharing.js'
 import identity from './identity.json' with { type: 'json' }
 import { check } from './check.js'
 import { entryName } from './view.js'
@@ -71,7 +72,7 @@ export function capabilities(id, c) {
     skills = entries(c.skills, false)
   check(c.ui || c.service || tools.length || skills.length, '无法安装空模块。')
   check(c.context === undefined || (c.context === true && c.service), '对话上下文需要常驻服务。')
-  return { ui: c.ui, service: c.service, tools, skills, ...(c.context ? { context: true } : {}) }
+  return { ui: c.ui, service: c.service, tools, skills, ...(c.context ? { context: true } : {}), ...sharing(id, c) }
 }
 
 // Normalize existing single-purpose packages without rewriting their saved payloads.
