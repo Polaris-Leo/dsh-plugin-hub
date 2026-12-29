@@ -523,9 +523,15 @@ function Page({ connection, feed, market, navigate, hubView, active, switchTo, s
   const host = React.useRef(null)
   const uid = React.useId()
   const canOpen = !!state?.writable
-  const inspected = !market && dialog?.action === 'inspect'
-    ? state?.items.find((item) => item.id === dialog.row.id)
-    : undefined
+  const target = !market && dialog?.row
+  const latestRow = target && state?.items.find((item) => item.id === target.id)
+  const expired = target && (!latestRow || latestRow.localRevision !== target.localRevision)
+  React.useEffect(() => {
+    if (!expired) return
+    show(null)
+    notify('')
+    fail('「' + target.title + '」的安装状态已变化，已关闭管理弹窗。请核对后重新操作。')
+  }, [expired, target])
   function changeView(filter, query) {
     Object.assign(hubView, { filter, query })
     select(filter)
@@ -877,10 +883,10 @@ function Page({ connection, feed, market, navigate, hubView, active, switchTo, s
           {dialog?.action === 'batch' ? (
             <Batch rows={dialog.rows} close={() => show(null)} source={state.source} run={run} />
           ) : (
-            dialog && (
+            dialog && !expired && (
               <Sheet
                 market={market}
-                dialog={inspected ? { ...dialog, row: inspected } : dialog}
+                dialog={latestRow && dialog.action === 'inspect' ? { ...dialog, row: latestRow } : dialog}
                 source={state.source}
                 close={() => show(null)}
                 act={act}

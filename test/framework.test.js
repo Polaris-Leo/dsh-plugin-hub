@@ -48,7 +48,8 @@ test('空框架可独立构建，原版名称、数据和六个业务模块不�
     if (file !== 'README.md') assert.ok(body.includes('v' + pkg.version), file)
     for (const [, link] of body.matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)) {
       if (link.startsWith('https://github.com/Polaris-Leo/dsh-plugin-hub/')) {
-        assert.ok(link.includes('/v' + source.version + '/plugins/'), link)
+        const ref = source.version.includes('-local.') ? 'main' : 'v' + source.version
+        assert.ok(link.includes('/' + ref + '/plugins/'), link)
       }
       if (!link.startsWith('https://')) await access(join(dir, dirname(file), link))
     }
