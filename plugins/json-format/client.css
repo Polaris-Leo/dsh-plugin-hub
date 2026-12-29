@@ -1,4 +1,6 @@
 .hub-json {
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 12px;
 }
@@ -22,14 +24,15 @@
   resize: vertical;
 }
 .hub-json textarea:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline: var(--dsw-focus-ring-width) solid
+    var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
 }
 .hub-json textarea {
   font-family: var(--dsw-font-markdown-code-block-font-family, monospace);
   display: block;
 }
-.hub-json footer {
+.hub-json-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -41,4 +44,25 @@
 }
 .hub-json p[role='alert'] {
   color: var(--dsw-alias-state-warn-primary);
+}
+.hub-json-editors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+.hub-json-editors label {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  color: var(--dsw-alias-label-secondary);
+}
+.hub-json-editors textarea {
+  min-width: 0;
+  color: var(--dsw-alias-label-primary);
+  min-height: 180px;
+}
+@container (max-width: 611px) {
+  .hub-json-editors:has(textarea[readonly]) textarea {
+    height: 180px;
+  }
 }

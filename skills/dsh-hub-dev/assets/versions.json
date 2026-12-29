@@ -9,8 +9,8 @@
     },
     {
       "id": "json-format",
-      "version": "2.0.1",
-      "sha256": "2bf61aaea3fb385be95b7a829e1a53f5e307617d17587972e340a54382efc8bc"
+      "version": "2.1.0",
+      "sha256": "8cf905a653df71319ce15fbd304f07edd667d2b860ed71fce96a2327e088e51e"
     },
     {
       "id": "meeting-notes",
@@ -24,8 +24,8 @@
     },
     {
       "id": "text-stats",
-      "version": "2.0.1",
-      "sha256": "84a1371b20295bf36b72c5f9c4ed8dcf1e0b7420659e5ec76d2111988807f941"
+      "version": "2.1.0",
+      "sha256": "64edeb67c912dadb50a9eda6f38a6054519f45d107682fe0257efd1869ae484f"
     },
     {
       "id": "todo",

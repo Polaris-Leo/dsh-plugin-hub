@@ -45,24 +45,26 @@ export default function create(React, { Button }) {
             </Button>
           )}
         </header>
-        <textarea
-          rows={7}
-          aria-label="统计文本"
-          value={value}
-          onChange={(e) => {
-            set(e.target.value)
-            save('')
-          }}
-          placeholder="在此粘贴或输入文本…"
-        />
-        <dl aria-live="polite">
-          {stats.map(([label, n]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{n.toLocaleString('zh-CN')}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="hub-stats-content">
+          <textarea
+            rows={12}
+            aria-label="统计文本"
+            value={value}
+            onChange={(e) => {
+              set(e.target.value)
+              save('')
+            }}
+            placeholder="在此粘贴或输入文本…"
+          />
+          <dl aria-label="实时统计" aria-live="polite">
+            {stats.map(([label, n]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{n.toLocaleString('zh-CN')}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       </section>
     )
   }

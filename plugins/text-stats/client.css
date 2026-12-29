@@ -1,4 +1,6 @@
 .hub-stats {
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 12px;
 }
@@ -22,7 +24,8 @@
   resize: vertical;
 }
 .hub-stats textarea:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline: var(--dsw-focus-ring-width) solid
+    var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
 }
 .hub-stats dl {
@@ -45,4 +48,23 @@
   font-size: 21px;
   margin: 4px 0 0;
   font-variant-numeric: tabular-nums;
+}
+.hub-stats-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.hub-stats-content dd {
+  overflow-wrap: anywhere;
+}
+@container (min-width: 620px) {
+  .hub-stats-content {
+    grid-template-columns: minmax(0, 1fr) minmax(136px, 24%);
+  }
+  .hub-stats-content dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hub-stats-content textarea {
+    min-height: 100%;
+  }
 }
