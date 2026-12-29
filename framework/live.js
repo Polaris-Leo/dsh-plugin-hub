@@ -87,3 +87,42 @@ export class Feed {
     }
   }
 }
+
+// One watch per client even with the launcher, workspace and several docked tabs.
+export function createClientFeed(connection, select) {
+  const feed = new Feed()
+  const listeners = new Set()
+  let stop, seq = 0
+  let snapshot = { connected: true, row: undefined }
+  function update(patch) {
+    snapshot = { ...snapshot, ...patch }
+    deliver(listeners)
+  }
+  if (select) feed.on('library', async () => {
+    const id = ++seq
+    try {
+      const result = await connection.rpc.call('/' + identity.id, 'library', {})
+      if (id === seq) update({ row: result.ok ? select(result.value) : undefined })
+    } catch {
+      if (id === seq) update({ row: undefined })
+    }
+  })
+  return {
+    feed,
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener)
+      if (listeners.size === 1) stop = feed.start(connection, connected => {
+        if (connected !== snapshot.connected) update({ connected })
+      })
+      return () => {
+        listeners.delete(listener)
+        if (!listeners.size) {
+          seq++
+          stop()
+          snapshot = { connected: true, row: undefined }
+        }
+      }
+    },
+  }
+}

@@ -135,3 +135,15 @@ export function badges(c) {
     c.skills.length && c.skills.length + ' 技能',
   ].filter(Boolean)
 }
+
+// Only the installed capabilities count. A newer market listing does not upgrade local code.
+export function sessionPanel(library, spec) {
+  if (!spec || !library?.writable) return
+  const row = library.items.find((item) => item.id === spec.id)
+  const c = row?.installedCapabilities
+  if (!row?.managed || !row.enabled || row.broken || !c?.ui || !c.service || !c.context) return
+  const minimum = spec.minimum.split('.').map(Number)
+  const version = row.installed.split('.').map(Number)
+  const first = minimum.findIndex((part, i) => version[i] !== part)
+  if (first < 0 || version[first] > minimum[first]) return row
+}

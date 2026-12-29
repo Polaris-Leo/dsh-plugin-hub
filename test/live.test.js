@@ -154,3 +154,35 @@ test('服务初始化后的异步状态在首次请求前也能通知', { timeou
   await service.ready
   assert.equal(await event, 'data')
 })
+
+test('工作台和会话入口共享连接，后来的版本检查优先且关闭后丢弃延迟结果', async () => {
+  const { createClientFeed } = await import('../framework/live.js')
+  const reads = []
+  let signal, watches = 0
+  const client = createClientFeed({ rpc: {
+    call(path, action, args, abort) {
+      if (action === 'library') return new Promise(resolve => reads.push(value => resolve({ ok: true, value })))
+      watches++
+      signal = abort
+      return new Promise(resolve => abort.addEventListener('abort', resolve))
+    },
+  } }, x => x)
+  const off = client.subscribe(() => {})
+  const close = client.subscribe(() => {})
+  assert.equal(watches, 1)
+  const changed = () => client.feed.dispatch([{ type: 'library' }])
+  changed()
+  changed()
+  reads[1]('new')
+  reads[0]('stale')
+  await nextTurn()
+  assert.equal(client.getSnapshot().row, 'new')
+  off()
+  assert.equal(signal.aborted, false)
+  changed()
+  close()
+  assert.equal(signal.aborted, true)
+  reads[2]('old')
+  await nextTurn()
+  assert.equal(client.getSnapshot().row, undefined)
+})

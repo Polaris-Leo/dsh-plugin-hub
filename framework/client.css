@@ -728,3 +728,77 @@
 .ph-entries p {
   font-size: 12px;
 }
+
+.ph-main {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding-inline: clamp(12px, 3%, 32px);
+  color: var(--dsw-alias-label-primary);
+}
+.ph-main > .ph-panel {
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 3px 24px;
+}
+.ph-top {
+  flex: none;
+  padding-inline-start: var(--dsh-frame-leading-clearance, 0px);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-block: 16px;
+  border-bottom: var(--dsh-hairline-width) solid var(--dsw-alias-border-l2);
+  flex-wrap: wrap;
+}
+.ph-top h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.ph-side {
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  overflow: auto;
+  padding: 14px;
+  gap: 12px;
+}
+.ph-side > header {
+  border-bottom: var(--dsh-hairline-width) solid var(--border);
+  padding-bottom: 10px;
+}
+.ph-side > header span.ph-grow {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--sub);
+}
+.ph-side > header button { flex-shrink: 0 }
+@container (min-width: 760px) {
+  .ph-desk { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start }
+  .ph-desk .ph-switch {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    border-bottom: none;
+    padding-right: 14px;
+    border-right: var(--dsh-hairline-width) solid var(--border);
+  }
+  .ph-desk .ph-switch nav {
+    width: 174px;
+    flex-direction: column;
+    align-items: stretch;
+    overflow: auto;
+    max-height: 60vh;
+  }
+  .ph-desk .ph-switch button { justify-content: flex-start }
+  .ph-desk .ph-switch button > span:last-child { min-width: 0; white-space: nowrap }
+}

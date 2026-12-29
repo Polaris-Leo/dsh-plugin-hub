@@ -633,3 +633,23 @@
   height: auto;
   min-height: 32px;
 }
+
+.ph-side .td-app .td-groups {
+  max-height: none;
+  overflow: visible;
+}
+@container (max-width: 450px) {
+  .ph-side .td-app .td-title { flex: 1 0 100% }
+}
+.ph-side .td-app form {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.ph-side .td-app .td-date-toggle {
+  margin-inline-end: auto;
+}
+.ph-side .td-app .td-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

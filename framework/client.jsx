@@ -9,11 +9,13 @@ import {
   Switch,
   Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { Feed } from './live.js'
+import { registerSurfaces } from './surfaces.jsx'
+import { createClientFeed } from './live.js'
 import { createSessionView } from './session-view.js'
 import { Batch } from './batch.jsx'
 import {
   hasPanel,
+  sessionPanel,
   badges,
   names,
   isAgent,
@@ -60,10 +62,14 @@ export function apply(ctx) {
       })
     })
   })
+  const client = createClientFeed(ctx.connection,
+    identity.sessionPanel && (library => sessionPanel(library, identity.sessionPanel)))
+  const props = { connection: ctx.connection, hubSessionView, client }
+  registerSurfaces(ctx, Panel, props)
   function register(name, options) {
     ctx.effect(() =>
       ctx.slots.inject(name, () =>
-        ctx.slots.register({ name, ...options, inject: () => ({ connection: ctx.connection, hubSessionView }) }, Panel),
+        ctx.slots.register({ name, ...options, inject: () => props }, Panel),
       ),
     )
   }
@@ -477,24 +483,23 @@ function Reminders({ connection, feed }) {
     </div>
   ))
 }
-function Panel({ connection, hubSessionView }) {
-  const feed = React.useMemo(() => new Feed(), [connection])
-  const [connected, setConnected] = React.useState(true)
-  React.useEffect(() => feed.start(connection, setConnected), [connection, feed])
+function Panel({ connection, hubSessionView, client, standalone = false, initial = null }) {
+  const { feed } = client
+  const { connected, row } = React.useSyncExternalStore(client.subscribe, client.getSnapshot)
   const [market, navigate] = React.useState(false)
   const views = React.useRef([
     { filter: 'all', query: '' },
     { filter: 'all', query: '' },
   ])
-  const [items, sync] = React.useState([])
-  const [active, switchTo] = React.useState(null)
+  const [items, sync] = React.useState(() => initial && row?.id === initial ? [row] : [])
+  const [active, switchTo] = React.useState(initial)
   const restoreFocus = React.useRef(null)
   return (
     <section className="ph-panel" aria-label={identity.title}>
       {!connected && <p role="status" className="ph-info">实时同步已中断，正在重新连接…</p>}
       <Reminders connection={connection} feed={feed} />
       <Workspace
-        {...{ connection, feed, market, active, items, switchTo, sync, hubSessionView }}
+        {...{ connection, feed, market, active, items, switchTo, sync, hubSessionView, standalone }}
         back={() => {
           restoreFocus.current = active
           switchTo(null)

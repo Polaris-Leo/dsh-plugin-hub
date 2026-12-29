@@ -62,16 +62,17 @@ async function load(client) {
     URL.revokeObjectURL(url)
   }
 }
-function ScopedPanel({ Panel, view, request, visible, subscribe }) {
+function ScopedPanel({ Panel, view, request, visible, subscribe, owner, tabDrafts }) {
   const context = React.useSyncExternalStore(view.subscribe, view.getSnapshot)
   const { sessionId, workspaceId } = context
   const call = React.useMemo(
     () => bindSessionCall(request, view, sessionId, workspaceId),
     [request, view, sessionId, workspaceId],
   )
-  return <Panel {...{ call, visible, subscribe, context }} />
+  if (owner && sessionId !== owner) return null
+  return <Panel {...{ call, visible, subscribe, context, tabDrafts }} surface={owner ? "session" : "workspace"} />
 }
-function ModulePage({ connection, row, visible, feed, hubSessionView }) {
+export function ModulePage({ connection, row, visible, feed, hubSessionView, sessionId, tabDrafts }) {
   const { id, localRevision } = row
   const listeners = React.useMemo(() => new Set(), [])
   const subscribe = React.useCallback((listener) => {
@@ -124,7 +125,7 @@ function ModulePage({ connection, row, visible, feed, hubSessionView }) {
         <Boundary>
           {visible && <style>{loaded.css}</style>}
           {loaded.item.capabilities?.context === true ? (
-            <ScopedPanel Panel={loaded.Panel} view={hubSessionView} {...{ request, visible, subscribe }} />
+            <ScopedPanel Panel={loaded.Panel} owner={sessionId} tabDrafts={tabDrafts} view={hubSessionView} {...{ request, visible, subscribe }} />
           ) : (
             <loaded.Panel call={call} visible={visible} subscribe={subscribe} />
           )}
@@ -136,9 +137,11 @@ function ModulePage({ connection, row, visible, feed, hubSessionView }) {
   )
 }
 
-export function Workspace({ connection, feed, market, active, items, switchTo, back, sync, hubSessionView }) {
+export function Workspace({ connection, feed, market, active, items, switchTo, back, sync, hubSessionView, standalone }) {
+  const [collapsed, collapse] = React.useState(false)
   const [opened, keep] = React.useState([])
   const [problem, warn] = React.useState('')
+  const [ready, loaded] = React.useState(items.length > 0)
   const nav = React.useRef()
   const choices = switchable(items)
   const pages = retained(opened, items)
@@ -168,9 +171,11 @@ export function Workspace({ connection, feed, market, active, items, switchTo, b
         const result = await connection.rpc.call('/' + identity.id, 'library', {})
         if (request !== latest) return
         if (!result.ok || !result.value.writable) {
+          loaded(true)
           sync([])
           return
         }
+        loaded(true)
         sync(result.value.items)
         warn('')
       } catch {
@@ -185,7 +190,7 @@ export function Workspace({ connection, feed, market, active, items, switchTo, b
     }
   }, [mounted, connection, sync, feed])
   function move(event) {
-    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+    const keys = ['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'Home', 'End']
     if (!keys.includes(event.key)) return
     const buttons = Array.from(nav.current.querySelectorAll('button'))
     const index = buttons.indexOf(event.target)
@@ -196,19 +201,23 @@ export function Workspace({ connection, feed, market, active, items, switchTo, b
         ? 0
         : event.key === 'End'
           ? buttons.length - 1
-          : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length
+          : (index + (event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
     buttons[i].focus()
     buttons[i].click()
   }
   return (
-    <div hidden={!active} className="ph-workspace">
+    <div hidden={!active} className={'ph-workspace' + (standalone ? ' ph-desk' : '')}>
       {active && (
         <header className="ph-row ph-switch">
+          {standalone && <Button size="sm" variant="ghost" aria-expanded={!collapsed}
+            onClick={() => collapse(!collapsed)}>
+            <Icon name="layers" />{collapsed ? '展开导航' : '收起导航'}
+          </Button>}
           <Button size="sm" onClick={back}>
             <Icon name="back" size={15} />
             {market ? '返回市场' : '返回已安装'}
           </Button>
-          <nav ref={nav} aria-label="切换子插件" onKeyDown={move}>
+          <nav hidden={standalone && collapsed} ref={nav} aria-label="切换子插件" onKeyDown={move}>
             {choices.map((r) => (
               <Button size="sm" variant={r.id === active ? 'primary' : 'ghost'}
                 type="button"
@@ -218,6 +227,7 @@ export function Workspace({ connection, feed, market, active, items, switchTo, b
                 onClick={() => switchTo(r.id)}
               >
                 <Artwork icon={r.icon} id={r.id} />
+                {r.pinned && <Icon name="pin" size={13} />}
                 <span>{r.title}</span>
               </Button>
             ))}
@@ -225,7 +235,7 @@ export function Workspace({ connection, feed, market, active, items, switchTo, b
         </header>
       )}
       {active && problem && <p role="status">{problem}</p>}
-      {active && !current && (
+      {active && !current && ready && (
         <p role="alert">
           {failed
             ? '「' + failed.title + '」' + (issueLabels[failed.issue] || '加载异常') +

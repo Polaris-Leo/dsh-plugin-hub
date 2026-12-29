@@ -1,5 +1,5 @@
 {
-  "framework": "0.8.7",
+  "framework": "0.9.0",
   "dsh": ">=0.4.0-rc.1 <0.5.0-0",
   "modules": [
     {
@@ -29,8 +29,8 @@
     },
     {
       "id": "todo",
-      "version": "1.7.3",
-      "sha256": "9b916487f46c4eba3bbe505d65a28a3b3b17a9ffa1e09e586559541909be5ccc"
+      "version": "1.8.0",
+      "sha256": "94ff5b9f15e562fc8e77ab314c22fb0605acb2082f4784fa92a09c81293a9361"
     }
   ]
 }

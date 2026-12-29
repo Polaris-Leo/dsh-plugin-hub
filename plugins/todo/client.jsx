@@ -31,8 +31,9 @@ export default function create(React, primitives) {
     const Icon = icons[kind]
     return <Icon size={16} />
   }
-  return function Todo({ context = {}, ...props }) {
-    const [scope, choose] = useState(() => (context.sessionId ? 'session' : 'all'))
+  return function Todo({ context = {}, surface, tabDrafts, ...props }) {
+    const side = surface === 'session'
+    const [selectedScope, choose] = useState(() => (context.sessionId ? 'session' : 'all'))
     const [compact, setCompact] = useState(() => {
       try {
         return localStorage.getItem(densityKey) !== 'standard'
@@ -50,13 +51,14 @@ export default function create(React, primitives) {
     }
     const drafts = useRef(new Map())
     const { sessionId, workspaceId } = context
+    const scope = side ? 'session' : selectedScope
     const identity = JSON.stringify([scope, sessionId, workspaceId])
     return (
       <ScopedList
         {...props}
         key={identity}
-        {...{ context, scope, choose, identity, compact, density }}
-        drafts={drafts.current}
+        {...{ context, scope, choose, identity, compact: side || compact, density, side }}
+        drafts={tabDrafts ?? drafts.current}
       />
     )
   }
@@ -89,6 +91,7 @@ export default function create(React, primitives) {
     identity,
     compact,
     density,
+    side,
   }) {
     const available = { session: !!context.sessionId, workspace: !!context.workspaceId, all: true }
     const names = {
@@ -268,6 +271,10 @@ export default function create(React, primitives) {
         }
         if (method === 'undo') notify('已恢复 ' + result.count + ' 项任务')
         if (method === 'create' || method === 'edit') {
+          const pending = drafts.get(identity)
+          if (side && pending?.title === title && pending.due === due && pending.editing === editing) {
+            drafts.delete(identity)
+          }
           reset()
           if (method === 'create') {
             refocus.current = true
@@ -378,7 +385,7 @@ export default function create(React, primitives) {
     return (
       <section className={compact ? 'td-app td-compact' : 'td-app'} aria-label="任务清单">
         <header>
-          <h2>待办事项</h2>
+          <h2>{side ? '当前对话' : '待办事项'}</h2>
           <span className="td-summary">
             {done} / {total}
           </span>
@@ -402,49 +409,53 @@ export default function create(React, primitives) {
               撤销排序
             </Button>
           )}
-          <div className="td-density" role="group" aria-label="列表密度">
-            {['标准', '紧凑'].map((label, i) => (
+          {!side && (
+            <div className="td-density" role="group" aria-label="列表密度">
+              {['标准', '紧凑'].map((label, i) => (
+                <Button
+                  size="sm"
+                  variant={compact === !!i ? 'primary' : 'ghost'}
+                  key={label}
+                  aria-pressed={compact === !!i}
+                  onClick={() => density(!!i)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          )}
+        </header>
+        {!side && (<>
+          <div className="td-scopes" role="group" aria-label="任务范围">
+            {Object.entries(scopes).map(([key, label]) => (
               <Button
                 size="sm"
-                variant={compact === !!i ? 'primary' : 'ghost'}
-                key={label}
-                aria-pressed={compact === !!i}
-                onClick={() => density(!!i)}
+                variant={scope === key ? 'primary' : 'ghost'}
+                type="button"
+                key={key}
+                aria-pressed={scope === key}
+                disabled={busy || !available[key]}
+                aria-label={label}
+                title={available[key] ? names[key] : '请先在 DSH 中打开一个对话'}
+                onClick={() => choose(key)}
               >
+                <Glyph kind={key} />
                 {label}
+                <span>{available[key] ? (view?.counts?.[key] ?? (key === 'all' ? total : '–')) : '–'}</span>
               </Button>
             ))}
           </div>
-        </header>
-        <div className="td-scopes" role="group" aria-label="任务范围">
-          {Object.entries(scopes).map(([key, label]) => (
-            <Button
-              size="sm"
-              variant={scope === key ? 'primary' : 'ghost'}
-              type="button"
-              key={key}
-              aria-pressed={scope === key}
-              disabled={busy || !available[key]}
-              aria-label={label}
-              title={available[key] ? names[key] : '请先在 DSH 中打开一个对话'}
-              onClick={() => choose(key)}
-            >
-              <Glyph kind={key} />
-              {label}
-              <span>{available[key] ? (view?.counts?.[key] ?? (key === 'all' ? total : '–')) : '–'}</span>
-            </Button>
-          ))}
-        </div>
-        <div className="td-location">
-          <span title={names[scope]}>{names[scope]}</span>
-          <span>
-            {scope === 'all'
-              ? '新建任务不指定归属'
-              : scope === 'workspace'
-                ? '新建任务在此工作区共享'
-                : '新建任务归属此对话'}
-          </span>
-        </div>
+          <div className="td-location">
+            <span title={names[scope]}>{names[scope]}</span>
+            <span>
+              {scope === 'all'
+                ? '新建任务不指定归属'
+                : scope === 'workspace'
+                  ? '新建任务在此工作区共享'
+                  : '新建任务归属此对话'}
+            </span>
+          </div>
+        </>)}
         {!available[scope] ? (
           <div className="td-empty" role="status">
             当前范围不可用。请先打开对话，或切换到「全部」。
@@ -576,26 +587,28 @@ export default function create(React, primitives) {
                 </Button>
               </div>
             )}
-            <div className="td-filters">
-              <Filters {...{ counts, filter, quick, query, day, busy }} update={updateFilters} />
-              {filtered && (
-                <Button size="sm" variant="ghost" disabled={busy} onClick={resetFilters}>
-                  重置
+            {!side && (
+              <div className="td-filters">
+                <Filters {...{ counts, filter, quick, query, day, busy }} update={updateFilters} />
+                {filtered && (
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={resetFilters}>
+                    重置
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant={multi ? 'primary' : 'ghost'}
+                  aria-pressed={multi}
+                  disabled={busy || !!editing || (!multi && !total)}
+                  onClick={() => {
+                    clearSelection()
+                    selecting(!multi)
+                  }}
+                >
+                  {multi ? '退出多选' : '多选'}
                 </Button>
-              )}
-              <Button
-                size="sm"
-                variant={multi ? 'primary' : 'ghost'}
-                aria-pressed={multi}
-                disabled={busy || !!editing || (!multi && !total)}
-                onClick={() => {
-                  clearSelection()
-                  selecting(!multi)
-                }}
-              >
-                {multi ? '退出多选' : '多选'}
-              </Button>
-            </div>
+              </div>
+            )}
             {filtered && queue.length > 1 && !!sections.length && (
               <div className="td-filter-info">
                 筛选中，排序已暂停{' '}
@@ -730,7 +743,7 @@ export default function create(React, primitives) {
                   <Button size="sm" variant="ghost" onClick={resetFilters}>
                     清除筛选
                   </Button>
-                ) : scope !== 'all' && view?.counts?.all ? (
+                ) : !side && scope !== 'all' && view?.counts?.all ? (
                   <Button size="sm" variant="ghost" onClick={() => choose('all')}>
                     查看全部 {view.counts.all} 条任务
                   </Button>
@@ -797,7 +810,7 @@ export default function create(React, primitives) {
                                 />
                               ) : (
                                 <>
-                                  {position >= 0 && (
+                                  {!side && position >= 0 && (
                                     <span
                                       className="td-grip"
                                       title="拖到目标行，按 Esc 取消。也可在更多操作中上移、下移"
@@ -888,86 +901,88 @@ export default function create(React, primitives) {
                                         <Glyph kind="edit" />
                                       </Button>
                                     )}
-                                    <Button
-                                      size="sm"
-                                      variant="ghost"
-                                      aria-label={'更多操作 ' + t.title}
-                                      aria-expanded={menu?.id === t.id}
-                                      title="调整归属、顺序或删除"
-                                      disabled={busy || editing?.id === t.id}
-                                      onClick={() => {
-                                        ask(null)
-                                        expand(menu?.id === t.id ? null : ref(t))
-                                      }}
-                                    >
-                                      <Glyph kind="more" />
-                                    </Button>
-                                    {menu?.id === t.id && menu.revision === t.revision && (
-                                      <div className="td-actions" role="group" aria-label={'管理 ' + t.title}>
-                                        {inProgress && (
-                                          <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            disabled={busy}
-                                            onClick={() => change('reset', ref(t))}
-                                          >
-                                            {t.work === 'review' ? '退回待办' : '取消领取'}
-                                          </Button>
-                                        )}
-                                        {position >= 0 && (
-                                          <>
-                                            {placement([t])}
+                                    {!side && (<>
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        aria-label={'更多操作 ' + t.title}
+                                        aria-expanded={menu?.id === t.id}
+                                        title="调整归属、顺序或删除"
+                                        disabled={busy || editing?.id === t.id}
+                                        onClick={() => {
+                                          ask(null)
+                                          expand(menu?.id === t.id ? null : ref(t))
+                                        }}
+                                      >
+                                        <Glyph kind="more" />
+                                      </Button>
+                                      {menu?.id === t.id && menu.revision === t.revision && (
+                                        <div className="td-actions" role="group" aria-label={'管理 ' + t.title}>
+                                          {inProgress && (
                                             <Button
                                               size="sm"
                                               variant="ghost"
-                                              disabled={busy || !position}
-                                              onClick={() => order(t, -1)}
-                                            >
-                                              上移
-                                            </Button>
-                                            <Button
-                                              size="sm"
-                                              variant="ghost"
-                                              disabled={busy || position === queue.length - 1}
-                                              onClick={() => order(t, 1)}
-                                            >
-                                              下移
-                                            </Button>
-                                          </>
-                                        )}
-                                        {t.work !== 'active' && (
-                                          <>
-                                            {Object.keys(scopes)
-                                              .filter((key) => key !== location && available[key])
-                                              .map((key) => (
-                                                <Button
-                                                  size="sm"
-                                                  variant="ghost"
-                                                  key={key}
-                                                  disabled={busy}
-                                                  onClick={() => change('move', { ...ref(t), target: key })}
-                                                >
-                                                  {key === 'all' ? '解除归属' : '移到' + scopes[key]}
-                                                </Button>
-                                              ))}
-                                            <Button
-                                              size="sm"
-                                              variant="ghost"
-                                              className="td-late"
-                                              aria-label={'删除 ' + t.title}
                                               disabled={busy}
-                                              onClick={() => {
-                                                expand(null)
-                                                ask(ref(t))
-                                              }}
+                                              onClick={() => change('reset', ref(t))}
                                             >
-                                              <Glyph kind="delete" />
-                                              删除
+                                              {t.work === 'review' ? '退回待办' : '取消领取'}
                                             </Button>
-                                          </>
-                                        )}
-                                      </div>
-                                    )}
+                                          )}
+                                          {position >= 0 && (
+                                            <>
+                                              {placement([t])}
+                                              <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                disabled={busy || !position}
+                                                onClick={() => order(t, -1)}
+                                              >
+                                                上移
+                                              </Button>
+                                              <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                disabled={busy || position === queue.length - 1}
+                                                onClick={() => order(t, 1)}
+                                              >
+                                                下移
+                                              </Button>
+                                            </>
+                                          )}
+                                          {t.work !== 'active' && (
+                                            <>
+                                              {Object.keys(scopes)
+                                                .filter((key) => key !== location && available[key])
+                                                .map((key) => (
+                                                  <Button
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    key={key}
+                                                    disabled={busy}
+                                                    onClick={() => change('move', { ...ref(t), target: key })}
+                                                  >
+                                                    {key === 'all' ? '解除归属' : '移到' + scopes[key]}
+                                                  </Button>
+                                                ))}
+                                              <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                className="td-late"
+                                                aria-label={'删除 ' + t.title}
+                                                disabled={busy}
+                                                onClick={() => {
+                                                  expand(null)
+                                                  ask(ref(t))
+                                                }}
+                                              >
+                                                <Glyph kind="delete" />
+                                                删除
+                                              </Button>
+                                            </>
+                                          )}
+                                        </div>
+                                      )}
+                                    </>)}
                                   </>
                                 ))}
                             </li>
@@ -981,7 +996,7 @@ export default function create(React, primitives) {
             )}
           </>
         )}
-        <details>
+        {!side && <details>
           <summary>范围与对话用法</summary>
           <p>
             对话默认只读写本次对话的任务。可以明确说「列出当前工作区的待办」或「查看全部待办」。
@@ -1017,7 +1032,7 @@ export default function create(React, primitives) {
             输入 /hub-todo-daily-plan 规划今天，或输入 /hub-todo-weekly
             整理周报。调用时，所选范围的任务内容会提供给当前模型。
           </p>
-        </details>
+        </details>}
       </section>
     )
   }

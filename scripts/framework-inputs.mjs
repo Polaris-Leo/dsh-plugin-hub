@@ -20,6 +20,7 @@ export const files = [
     'module.jsx',
     'runtime.js',
     'session-view.js',
+    'surfaces.jsx',
     'view.js',
     'worker.js',
   ].map((x) => 'framework/' + x),

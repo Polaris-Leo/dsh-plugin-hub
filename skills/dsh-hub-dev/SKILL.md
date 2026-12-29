@@ -16,6 +16,8 @@ description: 使用 DeepSeek Harness 的 dsh-plugin-hub 范式创建独立的 DS
 
 只在目标有歧义且会影响仓库或安装边界时询问。先读目标的 `AGENTS.md`、`DEVELOPMENT.md`、`package.json`、`framework/identity.json`，有 `docs/pattern.md` 时也读它。尊重用户未提交的改动。不要假设当前目录、包名前缀或市场指向原版。
 
+页面优先复用工作台和插件标签。新框架默认不绑定会话模块。仅在目标框架明确提供会话入口时，根据 `surface` 渲染当前对话视图并沿用上下文调用，兼容没有该属性的完整页面。不要在市场清单中自行增加宿主插槽。
+
 文中 `SKILL` 表示本文件所在目录的绝对路径，先按实际安装位置赋值。命令按 POSIX shell 展示，其他环境按各自的路径语法传参。模板与原版仓库同一提交，见[配套版本与市场摘要](assets/versions.json)。创建独立项目使用 Node.js `^22.19.0 || >=24`、npm，目标 DSH `>=0.4.0-rc.1 <0.5.0-0`。已有项目以自己的脚本、Schema 和宿主版本为准。
 
 ## 新建独立框架
