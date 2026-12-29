@@ -4,16 +4,22 @@
 
 ## 安装
 
-1. 从 [GitHub Releases](https://github.com/Polaris-Leo/dsh-plugin-hub/releases/tag/v0.8.3) 下载框架安装包 `nakiripolaris-dsh-plugin-hub-0.8.3.tgz`，保留原文件，无需解压。开发包 `dsh-plugin-hub-0.8.3-devkit.zip` 供开发者和 Agent 使用。
+1. 从 [GitHub Releases](https://github.com/Polaris-Leo/dsh-plugin-hub/releases/tag/v0.8.4) 下载框架安装包 `nakiripolaris-dsh-plugin-hub-0.8.4.tgz`，保留原文件，无需解压。开发包 `dsh-plugin-hub-0.8.4-devkit.zip` 供开发者和 Agent 使用。
 2. 在 DSH 的插件安装页输入下载文件的完整本地路径，确认包名为 `@nakiripolaris/dsh-plugin-hub`，安装并启用。使用命令行管理 Web 配置时，也可以在下载目录执行以下命令。
 
    ```sh
-   dsh plugin --profile web add ./nakiripolaris-dsh-plugin-hub-0.8.3.tgz
+   dsh plugin --profile web add ./nakiripolaris-dsh-plugin-hub-0.8.4.tgz
    ```
 
 3. 打开「插件 → 子插件中心 → 子插件市场」，按需安装子插件。首次安装不预装任何模块，默认从 [Polaris-Leo/dsh-plugin-hub 的市场目录](https://github.com/Polaris-Leo/dsh-plugin-hub/tree/main/market) 读取。已保存的仓库选择优先，开发环境还可以通过 `DSH_HUB_DIR` 指定本地仓库。
 
 框架声明支持 DSH `>=0.4.0-rc.1 <0.5.0-0` 和 Node.js `^22.19.0 || >=24`。访问在线市场需要能连接 `raw.githubusercontent.com`。已安装的模块可以离线打开。
+
+## 子插件中心 v0.8.4 更新
+
+在多个窗口管理同一个子插件时，停用再启用、同版本重装或重新加载后，旧页面和旧卸载确认都会失效。「已安装」收到变更后会关闭过期的管理弹窗，并提示重新核对。旧操作不会自动重试，重新打开卸载确认时默认保留数据。置顶、取消置顶和普通页面切换仍保留当前实例的输入。
+
+常驻后台有请求尚未结束时，中心会暂缓卸载、停用和更新。等请求完成后，请重新确认操作。重启宿主会使旧面板失效，请先保存草稿。这些调整不改变子插件版本、市场或存储格式。
 
 ## 子插件中心 v0.8.3 更新
 
@@ -37,7 +43,7 @@
 
 ## 从旧版升级
 
-1. 要使用单个子插件的故障恢复功能，请在 DSH 0.4 系列中启用 **子插件中心 v0.8.3**。使用 v0.8.2 正式版的用户也需要升级。请先保存未提交的输入，再用原 DSH 配置安装新版框架。升级会重载页面，原市场、已装模块、任务、启用和置顶状态会保留。
+1. 要使用多窗口保护和单个子插件的故障恢复功能，请在 DSH 0.4 系列中启用 **子插件中心 v0.8.4**。请先保存未提交的输入，再用原 DSH 配置安装新版框架。升级会重载页面，原市场、已装模块、任务、启用和置顶状态会保留。
 2. 打开「子插件中心 → 子插件市场 → 检查更新」，将「待办事项」升级至 **v1.7.2**。若已安装与正式版内容一致的 v1.7.2 体验包，检查更新后会显示为最新，无需重装。框架 v0.7.x 仍会看到兼容的 v1.4.0。
 3. 打开「待办事项 → 全部」查看旧任务。已有任务保留原归属。v1.5.0 之前创建且尚未指定归属的任务，可按需从行尾菜单移到当前对话或工作区。工具默认只处理本次对话，详情见[任务范围](#待办-150-的任务范围)。
 

@@ -35,15 +35,24 @@ async function atomic(path, bytes) {
     await unlink(temp).catch(() => {})
   }
 }
-// A recovered worker must reject callbacks held by the old panel, even at the same version.
-const revision = (record, service) => {
-  const fields = [record.item.id, record.item.sha256, record.enabled]
-  if (service?.recoveryId) fields.push(service.recoveryId)
-  return digest(JSON.stringify(fields))
+function pause(service) {
+  if (!service) return
+  check(!service.pending.size, '后台服务正在处理请求，请稍后重试。')
+  service.paused = true
 }
 export class Hub {
   events = new Changes()
   running = new Map()
+  // Rotate only at commit. Keep the last removal too, so an old market
+  // confirmation cannot reinstall a module another window just removed.
+  #initial = randomUUID()
+  #instances = new Map()
+  #instance(id) {
+    return this.#instances.get(id) ?? this.#initial
+  }
+  #revision({ item, enabled }) {
+    return digest(JSON.stringify([item.id, item.sha256, enabled, this.#instance(item.id)]))
+  }
   closed = false
   constructor(dir, local, defaultRepo) {
     this.defaultRepo = defaultRepo
@@ -116,7 +125,7 @@ export class Hub {
     check(validId(id))
     return join(this.dir, 'data', id + '.json')
   }
-  async prepare(record, recovering = false) {
+  async prepare(record) {
     if (!record?.enabled) return
     const { tools, skills } = contributions(record)
     if (tools.length || skills.length) check(this.extensions, '当前宿主不支持工具和技能。')
@@ -134,9 +143,8 @@ export class Hub {
     if (storage) await mkdir(join(this.dir, 'data'), { recursive: true, mode: 0o700 })
     const service = new Service(record.data.host, record.item.sha256, storage)
     await service.ready
-    const id = record.item.id
-    if (recovering) service.recoveryId = randomUUID()
-    const localRevision = revision(record, service)
+    const { item, enabled } = record
+    const id = item.id
     service.notify = (type) => {
       if (this.running.get(id) !== service || this.closed) return
       // swap() removes the old instance before stopping it. Only a live failure gets here.
@@ -147,12 +155,13 @@ export class Hub {
           // An exception in host cleanup must not escape the worker's exit handler.
         }
       }
-      this.events.publish(type === 'data' ? { type, id, localRevision } : { type })
+      this.events.publish(type === 'data' ? { type, id, localRevision: this.#revision({ item, enabled }) } : { type })
     }
     return service
   }
   async swap(id, service) {
     const previous = this.running.get(id)
+    if (!this.closed) this.#instances.set(id, randomUUID())
     this.running.delete(id)
     if (service) {
       if (this.closed) await service.stop()
@@ -160,11 +169,11 @@ export class Hub {
     }
     await previous?.stop()
   }
-  async loadInstalled(record, signal = idle, recovering = false) {
+  async loadInstalled(record, signal = idle) {
     const id = record.item.id
     let worker
     try {
-      worker = await this.prepare(record, recovering)
+      worker = await this.prepare(record)
       signal.throwIfAborted()
       check(!this.closed && !worker?.stopping, changed)
       this.extensions?.replace(id, record, worker)
@@ -204,7 +213,7 @@ export class Hub {
       removable: true,
       enabled: r.enabled,
       installed: r.item.version,
-      localRevision: revision(r, service),
+      localRevision: this.#revision(r),
       issue,
       canReload: !!(failed && !r.broken && (!service || service.stopping)),
       broken,
@@ -252,13 +261,14 @@ export class Hub {
         else if (item.version !== r.item.version) status = 'ahead'
         else status = item.sha256 === r.item.sha256 ? 'current' : 'repacked'
       }
-      return { ...item, ...local, status, revision: digest(JSON.stringify([source, item, local])) }
+      const revision = digest(JSON.stringify([source, item, local, this.#instance(item.id)]))
+      return { ...item, ...local, status, revision }
     })
     return { source, local: !!src.local, items: rows, warning, canEdit: !src.local && !installed.size }
   }
   async active(input) {
     const r = await this.record(input?.id)
-    check(!this.closed && r.enabled && revision(r, this.running.get(r.item.id)) === input.localRevision, changed)
+    check(!this.closed && r.enabled && this.#revision(r) === input.localRevision, changed)
     return r
   }
   async open(input) {
@@ -333,18 +343,25 @@ export class Hub {
         note = (action === 'install' ? '已安装 ' : '已更新 ') + item.title + ' v' + item.version + '。'
       } else {
         const r = await this.record(id)
-        check(revision(r, this.running.get(r.item.id)) === input.localRevision, changed)
+        check(this.#revision(r) === input.localRevision, changed)
         if (action === 'reload') {
           check(this.localState(r).canReload, '仅可重新加载已启用且运行异常的子插件，请刷新状态。')
           // Wait for any in-flight disk write to finish before the new worker takes its snapshot.
           await this.running.get(id)?.stopping
           signal.throwIfAborted()
           check(!this.closed, changed)
-          await this.loadInstalled(r, signal, true)
+          await this.loadInstalled(r, signal)
           return '已重新加载 ' + r.item.title + '。请核对上次操作结果。'
         }
         if (action === 'remove') {
-          await unlink(this.path(id))
+          const service = this.running.get(id)
+          pause(service)
+          try {
+            await unlink(this.path(id))
+          } catch (error) {
+            if (service) service.paused = false
+            throw error
+          }
           this.extensions?.replace(id)
           await this.swap(id)
           if (input.purge === true && r.item.capabilities?.service) {
@@ -371,10 +388,7 @@ export class Hub {
       const previous = action === 'install' ? null : await this.record(id)
       // Avoid loading a stale snapshot while an older service is still mutating it.
       const oldService = this.running.get(id)
-      if (oldService && previous?.item.capabilities?.service) {
-        check(!oldService.pending.size, '后台服务正在处理请求，请稍后重试。')
-        oldService.paused = true
-      }
+      pause(oldService)
       let service
       try {
         service = await this.prepare(next)

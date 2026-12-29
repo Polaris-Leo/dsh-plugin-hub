@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import identity from './identity.json' with { type: 'json' }
 import { check, Notice } from './catalog.js'
 import { Service } from './runtime.js'
@@ -18,7 +19,7 @@ export class Contributions {
         list: async (options) =>
           options?.host
             ? []
-            : [...this.groups.values()].flatMap(({ id, hash, skills }) =>
+            : [...this.groups.values()].flatMap(({ id, hash, skills, registration }) =>
                 skills.map(({ name, description }) => ({
                   name,
                   description,
@@ -26,14 +27,14 @@ export class Contributions {
                   provider,
                   rank: Number.MAX_SAFE_INTEGER,
                   invocation: { userInvocable: true, modelInvocable: true },
-                  locator: { id, hash, name },
+                  locator: { id, hash, name, registration },
                 })),
               ),
         get: async (candidate, options) => {
-          const { id, hash, name } = candidate.locator
+          const { id, hash, name, registration } = candidate.locator
           const group = this.groups.get(id)
           const skill = group?.skills.find((x) => x.name === name)
-          if (!options?.host && skill && group.hash === hash) return { ...candidate, content: skill.content }
+          if (!options?.host && skill && group.hash === hash && group.registration === registration) return { ...candidate, content: skill.content }
         },
       }
     })
@@ -116,7 +117,7 @@ export class Contributions {
       ? {
           id, hash: r.item.sha256, ...contributions(r), service,
           context: r.item.capabilities?.context === true,
-          registration: Symbol(), workers: new Set(), remove: [],
+          registration: randomUUID(), workers: new Set(), remove: [],
         }
       : null
     if (next) {

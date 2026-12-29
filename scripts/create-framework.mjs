@@ -5,6 +5,8 @@ import { parseArgs } from 'node:util'
 import { check, github } from '../framework/catalog.js'
 import source from '../package.json' with { type: 'json' }
 
+// Local builds have no public release tag. Use the live examples until release.
+const examplesRef = source.version.includes('-local.') ? 'main' : 'v' + source.version
 const root = resolve(fileURLToPath(new URL('../', import.meta.url)))
 const read = (path) => readFile(join(root, path), 'utf8')
 const json = (data) => JSON.stringify(data, null, 2) + '\n'
@@ -167,7 +169,7 @@ async function create() {
       .replaceAll('](test/bundle.test.js)', '](test/hub.test.js)')
       .replaceAll(/\]\((?:\.\.\/)?plugins\/([^)]*)\)/g, (_, file) => {
         const kind = file.endsWith('/') ? 'tree' : 'blob'
-        return `](https://github.com/Polaris-Leo/dsh-plugin-hub/${kind}/v${source.version}/plugins/${file})`
+        return `](https://github.com/Polaris-Leo/dsh-plugin-hub/${kind}/${examplesRef}/plugins/${file})`
       })
     output.set(path, text)
   }
