@@ -1,4 +1,4 @@
-# DSH 子插件中心开发指南 · v0.10.0
+# DSH 子插件中心开发指南 · v0.10.1
 
 <!-- original-only -->
 新建独立框架或按现有范式增加子模块时，先看[框架与子模块开发范式](docs/pattern.md)。新框架从 `npm run framework:new -- reading --title 阅读中心` 开始。已有框架直接在其项目中运行 `module:new`。

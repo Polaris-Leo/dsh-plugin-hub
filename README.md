@@ -1,10 +1,12 @@
 # DSH 子插件中心
 
-## 子插件中心 v0.10.0
+## 子插件中心 v0.10.1
 
-同一个中心内的子插件现在可以[共享指定字段并即时同步](docs/modules.md#跨模块只读共享)。例如，阅读记录可以授权阅读统计读取书名、日期、时长和页数，保留笔记与内部标识。记录写入后，已打开的统计页会收到更新通知。安装和更新前可以查看共享范围。
+启用「待办事项」后，它和「用量/余额」在左侧栏底部各占一行。点击待办图标、文字或行尾，或用 Tab 聚焦后按 Enter，即可打开当前对话的待办右栏。停用待办后，侧栏底部会恢复宿主布局。
 
-开发者可以从[完整开发包](https://github.com/Polaris-Leo/dsh-plugin-hub/releases/download/v0.10.0/dsh-plugin-hub-0.10.0-devkit.zip)取出新版 [dsh-hub-dev](skills/dsh-hub-dev/SKILL.md)，按[双模块示例](skills/dsh-hub-dev/references/sharing.md)生成来源和读者。原有六个子插件的版本、归档和调用名均沿用发布前的在线市场。
+同一个中心内的子插件可以[共享指定字段并即时同步](docs/modules.md#跨模块只读共享)。例如，阅读记录可以授权阅读统计读取书名、日期、时长和页数，保留笔记与内部标识。记录写入后，已打开的统计页会收到更新通知。安装和更新前可以查看共享范围。
+
+开发者可以从[完整开发包](https://github.com/Polaris-Leo/dsh-plugin-hub/releases/download/v0.10.1/dsh-plugin-hub-0.10.1-devkit.zip)取出新版 [dsh-hub-dev](skills/dsh-hub-dev/SKILL.md)，按[双模块示例](skills/dsh-hub-dev/references/sharing.md)生成来源和读者。原有六个子插件的版本、归档和调用名均沿用发布前的在线市场。
 
 ## 子插件中心 0.9.0 与待办事项 1.8.0
 
@@ -16,13 +18,13 @@
 
 ## 安装
 
-1. 从 [GitHub Release](https://github.com/Polaris-Leo/dsh-plugin-hub/releases/tag/v0.10.0) 下载 [框架安装包](https://github.com/Polaris-Leo/dsh-plugin-hub/releases/download/v0.10.0/nakiripolaris-dsh-plugin-hub-0.10.0.tgz)，可用同页的 `SHA256SUMS` 校验。v0.10.0 仅通过 GitHub 分发。升级前请保存未提交的输入，保留原配置和插件标识。
+1. 从 [GitHub Release](https://github.com/Polaris-Leo/dsh-plugin-hub/releases/tag/v0.10.1) 下载 [框架安装包](https://github.com/Polaris-Leo/dsh-plugin-hub/releases/download/v0.10.1/nakiripolaris-dsh-plugin-hub-0.10.1.tgz)，可用同页的 `SHA256SUMS` 校验。v0.10.1 仅通过 GitHub 分发。升级前请保存未提交的输入，保留原配置和插件标识。
 
 2. 在 DSH 插件安装页选择下载的本地归档。也可退出对应宿主，在下载目录按配置执行其中一条命令。请保留安装使用的归档文件。
 
    ```sh
-   dsh plugin --profile desktop add ./nakiripolaris-dsh-plugin-hub-0.10.0.tgz --ignore-scripts
-   dsh plugin --profile web add ./nakiripolaris-dsh-plugin-hub-0.10.0.tgz --ignore-scripts
+   dsh plugin --profile desktop add ./nakiripolaris-dsh-plugin-hub-0.10.1.tgz --ignore-scripts
+   dsh plugin --profile web add ./nakiripolaris-dsh-plugin-hub-0.10.1.tgz --ignore-scripts
    ```
 
 3. 重启宿主，确认「子插件中心」已启用。打开「插件 → 子插件中心 → 子插件市场」，按需安装子插件。首次安装不预装任何模块，默认从 [Polaris-Leo/dsh-plugin-hub 的市场目录](https://github.com/Polaris-Leo/dsh-plugin-hub/tree/main/market) 读取。已保存的仓库选择优先，开发环境还可以通过 `DSH_HUB_DIR` 指定本地仓库。
