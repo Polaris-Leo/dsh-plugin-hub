@@ -1,3 +1,4 @@
+import '../scripts/isolated-env.mjs'
 import { checkLinks } from '../framework/sharing.js'
 import identity from '../framework/identity.json' with { type: 'json' }
 import test from 'node:test'

@@ -1,3 +1,4 @@
+import '../scripts/isolated-env.mjs'
 import identity from '../framework/identity.json' with { type: 'json' }
 import test from 'node:test'
 import assert from 'node:assert/strict'

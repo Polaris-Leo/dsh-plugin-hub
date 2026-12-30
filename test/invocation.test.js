@@ -1,3 +1,4 @@
+import '../scripts/isolated-env.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Hub, endpoint } from '../framework/index.js'

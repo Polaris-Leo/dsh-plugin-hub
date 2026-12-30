@@ -1,3 +1,4 @@
+import '../scripts/isolated-env.mjs'
 import { activate } from '../plugins/todo/host.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -792,4 +793,86 @@ test('同版本重装不复用技能、工具和清除数据确认，新订阅�
   await assert.rejects(hub.change('remove', { ...first, purge: true }), /已变化/)
   assert.deepEqual(await readFile(hub.storage('todo')), data)
   assert.equal((await tool('list')).tasks.length, 1)
+})
+
+test('两个临时市场安装同一待办模块时，重启和清除数据只影响各自实例', async (t) => {
+  const [a, b] = await Promise.all([setup(t), setup(t)])
+  await Promise.all([a.change('install'), b.change('install')])
+  await a.call('create', { title: '只属于 A', due: '' })
+  await b.call('create', { title: '只属于 B', due: '' })
+  await Promise.all([a.restart(), b.restart()])
+  const titles = async env => (await env.call('list')).tasks.map(task => task.title)
+  assert.deepEqual(await titles(a), ['只属于 A'])
+  assert.deepEqual(await titles(b), ['只属于 B'])
+  await a.change('remove', true)
+  await b.restart()
+  assert.deepEqual(await titles(b), ['只属于 B'])
+})
+
+// Execute the two trusted UI archives with independent hook state, without a browser profile.
+async function mount(env, id) {
+  await env.hub.change('install', await env.row(id))
+  const { client } = await env.hub.open(await env.row(id))
+  const { default: create } = await import('data:text/javascript;base64,' + Buffer.from(client).toString('base64'))
+  return () => {
+    const state = []
+    let cursor
+    const panel = create({
+      createElement: (tag, props, ...children) => ({ tag, props, children }),
+      useState(value) {
+        const index = cursor++
+        if (index === state.length) state.push(value)
+        return [state[index], next => { state[index] = next }]
+      },
+      useMemo: fn => fn(),
+      useId: () => 'sample',
+    }, { Button: 'button' })
+    const find = (tag, label) => {
+      cursor = 0
+      const nodes = []
+      function visit(node) {
+        if (!node?.tag) return
+        if (node.tag === tag && (!label || node.children.includes(label))) nodes.push(node)
+        node.children.flat().forEach(visit)
+      }
+      visit(panel())
+      return nodes
+    }
+    return {
+      value: () => find('textarea')[0].props.value,
+      input: value => find('textarea')[0].props.onChange({ target: { value } }),
+      click: label => find('button', label)[0].props.onClick(),
+      counts: () => find('dd').map(node => node.children[0]),
+    }
+  }
+}
+
+test('JSON 格式化只修改当前面板，保留错误原文及独立撤销记录', async t => {
+  const panel = await mount(await setup(t), 'json-format')
+  const a = panel(), b = panel()
+  const input = '{"test":42}'
+  a.input(input)
+  b.input('{bad')
+  a.click('格式化')
+  assert.equal(a.value(), JSON.stringify(JSON.parse(input), null, 2))
+  b.click('格式化')
+  assert.equal(b.value(), '{bad')
+  a.click('撤销')
+  assert.equal(a.value(), input)
+  assert.equal(panel().value(), '')
+})
+
+test('文本统计按面板隔离输入和清空历史，按码点和 UTF-8 字节计数', async t => {
+  const panel = await mount(await setup(t), 'text-stats')
+  const a = panel(), b = panel()
+  const input = '甲 😀\nb'
+  a.input(input)
+  b.input('X')
+  assert.deepEqual(a.counts(), ['5', '3', '2', '10'])
+  a.click('清空')
+  assert.equal(a.value(), '')
+  assert.deepEqual(b.counts(), ['1', '1', '1', '1'])
+  a.click('撤销清空')
+  assert.equal(a.value(), input)
+  assert.equal(panel().value(), '')
 })

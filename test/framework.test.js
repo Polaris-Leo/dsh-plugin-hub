@@ -1,3 +1,4 @@
+import { original } from '../scripts/isolated-env.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -13,7 +14,7 @@ async function project(t) {
   const cwd = await mkdtemp(join(tmpdir(), 'dsh-framework-'))
   t.after(() => rm(cwd, { recursive: true, force: true }))
   const run = (...args) =>
-    execFileSync(process.execPath, [resolve('scripts/create-framework.mjs'), ...args], {
+    execFileSync(process.execPath, [resolve(original, 'scripts/create-framework.mjs'), ...args], {
       cwd,
       stdio: 'pipe',
       encoding: 'utf8',
@@ -60,7 +61,7 @@ test('空框架可独立构建，原版名称、数据和六个业务模块不�
   assert.equal(new Hub(cwd).dir, join(cwd, 'plugin-hub'))
   assert.equal(new Reading(cwd).dir, join(cwd, 'dsh-reading-hub'))
   assert.deepEqual(await new Reading(cwd).source(), {})
-  await symlink(resolve('node_modules'), join(dir, 'node_modules'), 'junction')
+  await symlink(resolve(original, 'node_modules'), join(dir, 'node_modules'), 'junction')
   const cli = (...args) =>
     execFileSync(process.execPath, args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' })
   cli('scripts/framework.mjs')
