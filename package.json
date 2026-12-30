@@ -69,7 +69,7 @@
     "skill:check": "node scripts/sync-hub-skill.mjs --check",
     "test": "node --test",
     "prepack": "npm run skill:check && npm run build",
-    "demo": "npm run market && node scripts/demo.mjs"
+    "demo": "node scripts/demo.mjs"
   },
   "devDependencies": {
     "ajv": "8.20.0",

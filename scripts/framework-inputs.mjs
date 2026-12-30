@@ -29,6 +29,7 @@ export const files = [
     'build.mjs',
     'create-module.mjs',
     'demo.mjs',
+    'isolated-env.mjs',
     'framework.mjs',
     'manifest.mjs',
     'market.mjs',
