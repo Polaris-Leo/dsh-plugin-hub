@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Button, IconLayersOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconLayersOutlineRegular, Toast, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import identity from './identity.json' with { type: 'json' }
 import { Icon } from './icons.jsx'
 import { createTabDrafts } from './session-view.js'
@@ -79,9 +79,15 @@ export function registerSurfaces(ctx, Panel, props) {
         }
         const label = '打开会话' + spec.title
         return <>
-          <Button variant="ghost" size="sm" title={label} aria-label={label} onClick={launch}>
-            <Icon name={row.icon} size={18} />{wide && spec.title}
-          </Button>
+          <Tooltip label={label} side="right" delayMs={500} onlyWhenClipped={wide} portal>
+            <Button className="ph-session-launch" data-wide={wide} variant="ghost" aria-label={label} onClick={launch}>
+              <Icon name={row.icon} size={wide ? 16 : 18} />
+              {wide && <>
+                <span className="ph-session-label">{spec.title}</span>
+                <Icon name="arrow" size={14} />
+              </>}
+            </Button>
+          </Tooltip>
           {!!notice && <Toast key={notice} text="请先打开一个对话" onDone={() => show(0)} />}
         </>
       })
