@@ -3,8 +3,8 @@ import { trackSort } from './drag.js'
 import { boardRows, deadline, groups, ref, status } from './board.js'
 export default function create(React, primitives) {
   const { useState, useEffect, useRef } = React
-  const { Button, Input, Checkbox, Tag, IconChevronDownOutlineRegular } = primitives
-  const { Placement, Filters } = controls(React, primitives)
+  const { Button, Input, Tag, IconChevronDownOutlineRegular } = primitives
+  const { Placement, Filters, TaskCheckbox } = controls(React, primitives)
   const densityKey = 'dsh-plugin-hub.todo.density'
   const scopes = { session: '当前对话', workspace: '当前工作区', all: '全部' }
   const locations = {
@@ -796,7 +796,7 @@ export default function create(React, primitives) {
                               ].join(' ')}
                             >
                               {multi ? (
-                                <Checkbox
+                                <TaskCheckbox
                                   className="td-mark"
                                   label={'选择 ' + t.title}
                                   disabled={
@@ -819,7 +819,7 @@ export default function create(React, primitives) {
                                       <Glyph kind="grip" />
                                     </span>
                                   )}
-                                  <Checkbox
+                                  <TaskCheckbox
                                     className="td-mark"
                                     checked={!!t.completedAt}
                                     label={t.title}

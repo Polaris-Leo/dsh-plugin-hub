@@ -29,8 +29,8 @@
     },
     {
       "id": "todo",
-      "version": "1.8.0",
-      "sha256": "94ff5b9f15e562fc8e77ab314c22fb0605acb2082f4784fa92a09c81293a9361"
+      "version": "1.8.1",
+      "sha256": "ea155e9859ff46ed116632ec352f2acbd92072b7d0c7793c9740a788555a2500"
     }
   ]
 }
