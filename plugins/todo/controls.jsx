@@ -1,7 +1,17 @@
 export function controls(
   React,
-  { Button, Input, Menu, IconSearchOutlineRegular, IconChevronDownOutlineRegular },
+  { Button, Checkbox, Input, Menu, IconSearchOutlineRegular, IconChevronDownOutlineRegular },
 ) {
+  function TaskCheckbox({ label, ...props }) {
+    // DSH 0.4 renders label inside a native <label>. macOS can cache its
+    // implicit name across edits. Update the input without replacing focus.
+    const syncName = React.useCallback((span) => {
+      const input = span?.closest('label')?.control
+      if (input?.type === 'checkbox') input.setAttribute('aria-label', label)
+    }, [label])
+    return <Checkbox {...props} label={<span ref={syncName}>{label}</span>} />
+  }
+
   const dates = [
     ['all', '全部日期'],
     ['today', '今日到期'],
@@ -148,5 +158,5 @@ export function controls(
       </>
     )
   }
-  return { Placement, Filters }
+  return { Placement, Filters, TaskCheckbox }
 }
