@@ -1,4 +1,4 @@
-# 子插件中心框架维护规范 · v0.10.1
+# 子插件中心框架维护规范 · v0.10.2
 
 DSH 只安装 `@nakiripolaris/dsh-plugin-hub` 一个组合包。框架初装为空，每个子模块以一个 ID、一个版本、一份归档和一条本地记录为单位安装与管理。添加模块请按[子模块接入规范](modules.md)操作。只有修改宿主对接、市场格式或运行时行为时，才需要改动下列框架代码。
 
@@ -19,7 +19,7 @@ DSH 只安装 `@nakiripolaris/dsh-plugin-hub` 一个组合包。框架初装为�
 | 维护目标 | 实现入口 | 需要保持的约定 |
 | --- | --- | --- |
 | DSH 装配 | [package.json](../package.json)、[Cordis patch](../cordis.patch.yml)、[index.js](../framework/index.js) | Cordis 配置 ID 为 `polaris-plugin-hub`。宿主注入 `profileContext`、`tools`、`skills`。连接、Web 服务和设置可用时注册管理 RPC，处理请求前等待本地模块启动流程结束。 |
-| 中心页面 | [client.jsx](../framework/client.jsx)、[module.jsx](../framework/module.jsx)、[view.js](../framework/view.js) | `plugins.tab` 使用相同 ID，`plugins.bundle.config` 使用完整包名。两处共用面板。保留私有属性名 `hubView`，避免与包详情的 `view` 冲突。 |
+| 中心页面 | [client.jsx](../framework/client.jsx)、[module.jsx](../framework/module.jsx)、[view.js](../framework/view.js) | 工作台与包设置共用面板。`plugins.bundle.config` 使用完整包名，不注册 `plugins.tab`。保留私有属性名 `hubView`，避免与包详情的 `view` 冲突。 |
 | 市场与安装 | [market.mjs](../scripts/market.mjs)、[catalog.js](../framework/catalog.js)、[runtime.js](../framework/runtime.js) | 构建与安装共用 `validate` 和 `decode`。前者校验目录，后者核对归档。已安装页直接读取本地记录，市场不可用时仍可管理。 |
 | 后台与会话 | [worker.js](../framework/worker.js)、[capabilities.js](../framework/capabilities.js)、[contributions.js](../framework/contributions.js) | `Hub` 管理常驻服务，`Contributions` 按模块注册和撤销工具、技能。单一类型与组合包共用注册流程，保留原有存档格式。 |
 
@@ -29,7 +29,11 @@ DSH 只安装 `@nakiripolaris/dsh-plugin-hub` 一个组合包。框架初装为�
 
 ## 工作台与会话入口
 
-[页面注册](../framework/surfaces.jsx) 为主页面和左侧图标使用同一个框架 ID，保留插件标签与包配置入口。主页面的返回按钮通过布局服务恢复会话，顶部使用宿主预留宽度。宽窗口在子模块旁显示可折叠的导航，窄窗口沿用横向切换。已安装列表和工作台共用置顶顺序。
+DSH「插件」页顶部是所有插件共享的导航区。新增功能和子模块只使用工作台内部切换、详情或会话右栏，不增加 `plugins.tab`。本框架与新模板只提供工作台和包设置两个管理入口。维护其他派生框架时，按用户要求保留或迁移旧入口。不修改 DSH 源码、安装文件、宿主 DOM 或全局样式。
+
+验收时比较安装前后与启停、重启后的顶栏标签和 ID。多插件联装时展开侧栏、缩窄窗口，在「我的」检查末项与「刷新」「添加插件」的边界和实际点击目标，验证键盘可达，再收起侧栏复测。若原本已有遮挡，记录基线，确保变更未增加标签。
+
+[页面注册](../framework/surfaces.jsx) 为主页面和左侧图标使用同一个框架 ID，包设置通过完整包名独立注册。主页面的返回按钮通过布局服务恢复会话，顶部使用宿主预留宽度。宽窗口在子模块旁显示可折叠的导航，窄窗口沿用横向切换。已安装列表和工作台共用置顶顺序。
 
 可选的 `identity.sessionPanel` 由框架维护者指定模块 ID、标题和最低三段版本。由宿主能力和本地记录共同决定是否提供会话入口。默认空框架不指定模块。只打开当前会话，出现无目标、非活动标签、上下文不一致、旧版本或停用时不可借用上一个会话。左侧底部入口和各面板共用一个变化订阅，监听时只读取本地安装记录，无需访问市场。最后一个消费者离开时释放连接。标签关闭后丢弃未提交草稿。
 
@@ -148,6 +152,6 @@ DSH 只安装 `@nakiripolaris/dsh-plugin-hub` 一个组合包。框架初装为�
 在仓库根目录按[开发入口](../DEVELOPMENT.md)准备依赖。以下是回归清单，按实际执行范围分别记录单元测试、模拟宿主、Web 和 Desktop 结果。
 
 - [ ] 运行 `npm run market`、`npm test`、`npm pack --dry-run --json`，核对归档边界。重点检查[安装和权限](../test/hub.test.js)、[组合包和失败恢复](../test/bundle.test.js)、[页面状态](../test/view.test.js)。
-- [ ] 用 `npm run demo` 在临时 Web 配置从标签页和包详情分别进入。初装为空，安装模块后原生列表只增加框架。切换、返回、置顶应保留输入。返回后检查焦点是否回到对应卡片，停用后确认旧页面失效。
+- [ ] 用 `npm run demo` 在临时 Web 配置分别从工作台和包详情进入，若已有顶栏标签也要验证。初装为空，安装模块后原生列表只增加框架。切换、返回、置顶应保留输入。返回后检查焦点是否回到对应卡片，停用后确认旧页面失效。
 - [ ] 预热已有会话的技能菜单。用组合模块从页面写入，调用查询工具核对结果。若提供写工具，再反向验证页面更新。核对技能的正文和来源，逐次停用、启用、更新、卸载后复查工具执行和菜单。
 - [ ] 覆盖错误摘要、过期修订、并发变更、只读和非所有者请求。模拟候选启动失败和第二个工具注册失败，确认旧版仍可用。另测停用更新、保留数据重装、显式清除。演示退出时会清理配置，离线重启测试要另用可跨重启保留的隔离配置。

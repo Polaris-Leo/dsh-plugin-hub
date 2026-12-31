@@ -66,15 +66,12 @@ export function apply(ctx) {
     identity.sessionPanel && (library => sessionPanel(library, identity.sessionPanel)))
   const props = { connection: ctx.connection, hubSessionView, client }
   registerSurfaces(ctx, Panel, props)
-  function register(name, options) {
-    ctx.effect(() =>
-      ctx.slots.inject(name, () =>
-        ctx.slots.register({ name, ...options, inject: () => props }, Panel),
-      ),
-    )
-  }
-  register('plugins.tab', { id: identity.id, label: () => identity.title, order: 65 })
-  register('plugins.bundle.config', { key: __BUNDLE_NAME__ })
+  const name = 'plugins.bundle.config'
+  ctx.effect(() =>
+    ctx.slots.inject(name, () =>
+      ctx.slots.register({ name, key: __BUNDLE_NAME__, inject: () => props }, Panel),
+    ),
+  )
 }
 const tabs = { all: '全部', new: '未安装', update: '可更新' }
 function Spinner() {
