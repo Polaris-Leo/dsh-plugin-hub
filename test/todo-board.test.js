@@ -109,7 +109,7 @@ test('撤销仅限原范围页面、限时且只生效一次，保留删除之�
   assert.equal(view().undo, undefined)
 })
 
-import { deadline, boardRows } from '../plugins/todo/board.js'
+import { deadline, boardView, dateLabel } from '../plugins/todo/board.js'
 test('跨年快捷日期、工作状态互斥、折叠完成项但显示搜索或日期命中', () => {
   const now = new Date(2026, 11, 31, 23, 50)
   assert.equal(deadline(15, now), '2027-01-01T00:05')
@@ -122,7 +122,7 @@ test('跨年快捷日期、工作状态互斥、折叠完成项但显示搜索�
     { due: '' },
   ]
   const rows = (opts = {}) =>
-    boardRows(tasks, { folded: ['done'], query: '', ...opts }).map((s) => [s.key, s.closed])
+    boardView(tasks, { folded: ['done'], query: '', ...opts }).sections.map((s) => [s.key, s.closed])
   assert.deepEqual(rows(), [
     ['active', false],
     ['review', false],
@@ -225,7 +225,7 @@ test('今天包含今日完成，逾期排除完成项，无期限可叠加状�
     { title: '戊', due: '', work: 'active' },
   ]
   const list = (quick, extra = {}) =>
-    boardRows(tasks, { quick, query: '', folded: ['done'], now: new Date(2027, 0, 1, 9), ...extra }).flatMap(
+    boardView(tasks, { quick, query: '', folded: ['done'], now: new Date(2027, 0, 1, 9), ...extra }).sections.flatMap(
       (g) => (g.closed ? [] : g.rows.map((t) => t.title)),
     )
   assert.deepEqual(list('today'), ['甲', '乙'])
@@ -276,4 +276,33 @@ test('单项移动只认目标 ID 和修订，旧队列、越权与混用均不�
   assert.deepEqual(view().sortUndo, token)
   call('undo-sort', token)
   assert.deepEqual(view().tasks.map(t => t.title), ['甲','乙','丙'])
+})
+
+test('检索和日期限定各状态计数，切换状态不抹掉其他命中，筛选临时展开', () => {
+  const tasks = [
+    { title: '排期', due: '2027-01-01T12:00' },
+    { title: '设计', due: '2027-01-01T11:00', result: '已更新排期', work: 'review' },
+    { title: '排期归档', due: '', completedAt: 'yes' },
+    { title: '汇总', due: '' },
+  ]
+  const opts = { query: ' 排期 ', quick: 'today', filter: 'pending', folded: ['pending'], now: new Date(2027, 0, 1, 14) }
+  const view = boardView(tasks, opts)
+  assert.deepEqual(view.counts.map(([, , n]) => n), [2, 0, 1, 1, 0])
+  assert.equal(view.matched, 1)
+  assert.equal(view.sections[0].closed, false)
+  assert.equal(view.overdue, 2)
+  const empty = boardView(tasks, { ...opts, filter: 'done' })
+  assert.equal(empty.matched, 0)
+  assert.deepEqual(empty.counts, view.counts)
+  assert.deepEqual(empty.sections, [])
+  const reset = boardView(tasks, { query: '', folded: opts.folded, now: opts.now })
+  assert.equal(reset.sections.find((s) => s.key === 'pending').closed, true)
+  assert.equal(reset.matched, 4)
+})
+
+test('截止标签使用本地日历，跨年保留明天，较远的日期保留年份', () => {
+  const now = new Date(2026, 11, 31, 23, 59)
+  assert.equal(dateLabel('2026-12-31T21:00', now), '今天 21:00')
+  assert.equal(dateLabel('2027-01-01T09:00', now), '明天 09:00')
+  assert.equal(dateLabel('2027-03-05T09:00', now), '2027-03-05 09:00')
 })

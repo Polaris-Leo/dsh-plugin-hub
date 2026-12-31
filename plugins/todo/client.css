@@ -33,8 +33,9 @@
   font-size: 12px;
 }
 .td-progress {
-  width: 13%;
-  max-width: 160px;
+  flex: 1 1 44px;
+  min-width: 28px;
+  max-width: 128px;
   height: 6px;
   background: var(--tint);
   border-radius: 9px;
@@ -241,8 +242,44 @@
   color: var(--sub);
   font-size: 12px;
 }
-.td-result {
+.td-app .td-result {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 2px 4px 5px 24px;
+  padding: 5px 10px;
+  line-height: 1.65;
+  border-left: 2px solid var(--border);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.td-group-review .td-result {
+  color: var(--fg);
+  border-color: var(--dsw-alias-state-warn-primary);
+  background: var(--tint);
+}
+.td-app time {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.td-editing {
+  display: flex;
+  gap: 8px;
+  padding-inline: 5px;
+  flex: 1 0 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--sub);
+}
+.td-editing strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  color: var(--fg);
 }
 .td-actions {
   margin-left: 30px;
@@ -282,6 +319,15 @@
   .td-location {
     gap: 6px;
     font-size: 11px;
+  }
+}
+@container (max-width: 370px) {
+  .td-app header .td-progress {
+    display: none;
+  }
+  .td-app .td-dates > div {
+    min-width: 0;
+    max-width: 100%;
   }
 }
 @container (max-width: 355px) {
@@ -524,6 +570,8 @@
   font-variant-numeric: tabular-nums;
 }
 .td-filter-info {
+  justify-content: space-between;
+  flex-wrap: wrap;
   font-size: 12px;
   color: var(--sub);
   margin-top: 4px;
@@ -585,9 +633,6 @@
   .td-app header {
     gap: 5px;
   }
-  .td-app header .td-progress {
-    display: none;
-  }
   .td-app header .td-note {
     order: 5;
     flex-basis: 100%;
@@ -618,8 +663,26 @@
   width: 80px;
 }
 .td-app .td-search-field {
-  flex: 1 1 100%;
+  display: flex;
+  width: calc(100% - 4px);
+  box-sizing: border-box;
+  margin: 8px 2px 3px;
   min-width: 0;
+}
+.ph-side .td-search-toggle {
+  margin-left: auto;
+}
+.td-app .td-matched {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding-inline: 10px;
+  min-height: 28px;
+  font-size: 12px;
+  font-weight: 550;
+}
+.td-app .td-section li:focus-within:not(.td-picked, .td-landed, .td-source) {
+  background: var(--tint);
 }
 .td-app .td-date-field {
   min-width: 0;
@@ -638,18 +701,22 @@
   max-height: none;
   overflow: visible;
 }
-@container (max-width: 450px) {
-  .ph-side .td-app .td-title { flex: 1 0 100% }
+@container (min-width: 344px) and (max-width: 470px) {
+  .td-app .td-add .td-title { flex: 1 1 140px }
 }
 .ph-side .td-app form {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
 }
-.ph-side .td-app .td-date-toggle {
+.td-app .td-date-toggle {
   margin-inline-end: auto;
 }
 .ph-side .td-app .td-label {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.td-app .td-section .td-edit-target {
+  background: var(--tint);
+  box-shadow: inset 2px 0 var(--accent);
 }

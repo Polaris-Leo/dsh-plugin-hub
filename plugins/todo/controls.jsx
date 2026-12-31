@@ -1,14 +1,14 @@
-export function controls(
-  React,
-  { Button, Checkbox, Input, Menu, IconSearchOutlineRegular, IconChevronDownOutlineRegular },
-) {
+export function controls(React, { Button, Checkbox, Input, Menu, IconChevronDownOutlineRegular }) {
   function TaskCheckbox({ label, ...props }) {
     // DSH 0.4 renders label inside a native <label>. macOS can cache its
     // implicit name across edits. Update the input without replacing focus.
-    const syncName = React.useCallback((span) => {
-      const input = span?.closest('label')?.control
-      if (input?.type === 'checkbox') input.setAttribute('aria-label', label)
-    }, [label])
+    const syncName = React.useCallback(
+      (span) => {
+        const input = span?.closest('label')?.control
+        if (input?.type === 'checkbox') input.setAttribute('aria-label', label)
+      },
+      [label],
+    )
     return <Checkbox {...props} label={<span ref={syncName}>{label}</span>} />
   }
 
@@ -67,8 +67,7 @@ export function controls(
       </div>
     )
   }
-  function Filters({ counts, filter, quick, query, day, busy, update }) {
-    const [open, toggle] = React.useState(false)
+  function Filters({ counts, filter, quick, day, busy, update }) {
     const [showDates, setShowDates] = React.useState(false)
     const selected = dates.find((item) => item.id === quick) || dates[0]
     return (
@@ -121,38 +120,6 @@ export function controls(
             value={day}
             disabled={busy}
             onChange={(e) => update({ day: e.target.value })}
-          />
-        )}
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-label="搜索任务"
-          title="搜索任务"
-          aria-expanded={open || !!query}
-          disabled={busy}
-          onClick={() => {
-            toggle(!open && !query)
-            if (query) update({ query: '' })
-          }}
-        >
-          <IconSearchOutlineRegular size={16} />
-        </Button>
-        {(open || !!query) && (
-          <Input
-            className="td-search-field"
-            type="search"
-            autoFocus
-            aria-label="搜索当前范围"
-            placeholder="搜索任务或交付说明"
-            value={query}
-            disabled={busy}
-            onChange={(e) => update({ query: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                toggle(false)
-                update({ query: '' })
-              }
-            }}
           />
         )}
       </>
