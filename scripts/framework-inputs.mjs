@@ -41,5 +41,5 @@ export const files = [
     'templates/local.jsx',
     'templates/panel.jsx',
   ].map((x) => 'scripts/' + x),
-  ...['authoring', 'hub', 'invocation', 'live', 'sharing', 'session-view', 'view'].map((x) => 'test/' + x + '.test.js'),
+  ...['authoring', 'entries', 'hub', 'invocation', 'live', 'sharing', 'session-view', 'view'].map((x) => 'test/' + x + '.test.js'),
 ]

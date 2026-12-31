@@ -92,7 +92,7 @@ async function create() {
         'npm run demo',
         '```',
         '',
-        '在插件页打开本框架，从市场安装阅读计数。加一后调用 `' +
+        '从左侧工作台或包设置打开本框架，从市场安装阅读计数。加一后调用 `' +
           prefix +
           '_reading_count_read` 应得到 1。',
         '技能名为 `/' + prefix + '-reading-count-summary`。正式开发时可将上述示例换成自己的模块。',

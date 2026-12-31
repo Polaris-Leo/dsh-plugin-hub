@@ -2,6 +2,8 @@
 
 决定复用范围时先问一句，用户希望在哪里安装、管理和卸载这些功能？
 
+独立安装不要求新增「插件」页顶部标签。默认不新增 `plugins.tab`，检查生成项目的默认注册。新功能和子模块复用框架内部导航，已有框架保留原入口。详见[工作台与会话入口](framework.md#工作台与会话入口)。
+
 | 用户想要的结果 | 从哪里开始 | 业务代码放在哪 |
 | --- | --- | --- |
 | 已有框架里增加功能，沿用它的市场和安装记录 | 在**目标框架**中执行 `module:new` | `plugins/<模块 ID>/` |
@@ -38,7 +40,7 @@ npm run module:check
 | 隔离项 | 原框架 | 示例新框架 |
 | --- | --- | --- |
 | DSH 组合包 | `@nakiripolaris/dsh-plugin-hub` | `dsh-reading-hub` |
-| Cordis 行、插件标签、技能提供者 | `polaris-plugin-hub` | `dsh-reading-hub` |
+| Cordis 行、工作台、技能提供者 | `polaris-plugin-hub` | `dsh-reading-hub` |
 | 管理 RPC | `/polaris-plugin-hub` | `/dsh-reading-hub` |
 | profile 下数据目录 | `plugin-hub/` | `dsh-reading-hub/` |
 | 本地市场根目录变量 | `DSH_HUB_DIR` | `DSH_READING_HUB_DIR` |

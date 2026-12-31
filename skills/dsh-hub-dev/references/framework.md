@@ -18,7 +18,7 @@ node "$SKILL/scripts/new-framework.mjs" --help
 
 | 项目 | 示例 | 核验位置 |
 | --- | --- | --- |
-| 原生包、Cordis、插件标签、技能提供者 | `dsh-reading-hub` | package.json、cordis.patch.yml、framework/identity.json |
+| 原生包、Cordis、工作台、技能提供者 | `dsh-reading-hub` | package.json、cordis.patch.yml、framework/identity.json |
 | 管理 RPC、数据目录 | `/dsh-reading-hub`、profile 下 `dsh-reading-hub/` | framework/index.js 和 identity.json |
 | 工具、技能 | `reading_…`、`/reading-…` | 预检 JSON 和实际宿主注册 |
 | 本地市场 | `DSH_READING_HUB_DIR` | 指向含 market 的项目根，仅对测试进程设置 |
@@ -28,6 +28,6 @@ node "$SKILL/scripts/new-framework.mjs" --help
 
 ## 扩展框架时
 
-- 从现有标签、包详情和安装入口验证。管理操作按宿主所有者权限及可写状态校验，服务准备成功再切换，失败保留旧实例、数据与注册。
+- 从工作台、包详情、安装入口及已有标签验证。管理操作按宿主所有者权限及可写状态校验，服务准备成功再切换，失败保留旧实例、数据与注册。
 - 若改清单，联动 Schema、源码校验、市场生成、安装解码、存量兼容、生成模板和示例。区分框架版本、模块版本、市场 schema 和归档 api。
 - 同宿主多窗口按实例修订拒绝旧请求。启停、重装、更新、重载后旧确认失效，普通切换和置顶保留状态。用两个独立框架和同名业务模块验证注册、存储、页面样式与生命周期隔离。

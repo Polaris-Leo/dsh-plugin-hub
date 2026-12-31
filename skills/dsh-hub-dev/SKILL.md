@@ -17,7 +17,7 @@ description: 使用 DeepSeek Harness 的 dsh-plugin-hub 范式创建独立的 DS
 
 只在目标有歧义且会影响仓库或安装边界时询问。先读目标的 `AGENTS.md`、`DEVELOPMENT.md`、`package.json`、`framework/identity.json`，有 `docs/pattern.md` 时也读它。尊重用户未提交的改动。不要假设当前目录、包名前缀或市场指向原版。
 
-页面优先复用工作台和插件标签。新框架默认不绑定会话模块。仅在目标框架明确提供会话入口时，根据 `surface` 渲染当前对话视图并沿用上下文调用，兼容没有该属性的完整页面。不要在市场清单中自行增加宿主插槽。
+**默认不新增 DSH「插件」页顶部标签（`plugins.tab`）。** 子模块、市场、设置和详情统一在框架内部切换。保留既有入口，不改 DSH 源码、安装文件或宿主全局样式。新框架默认不绑定会话模块。仅在目标框架明确提供会话入口时，根据 `surface` 渲染当前对话视图并沿用上下文调用，兼容没有该属性的完整页面。不要在市场清单中自行增加宿主插槽。
 
 文中 `SKILL` 表示本文件所在目录的绝对路径，先按实际安装位置赋值。命令按 POSIX shell 展示，其他环境按各自的路径语法传参。模板与原版仓库同一提交，见[配套版本与市场摘要](assets/versions.json)。创建独立项目使用 Node.js `^22.19.0 || >=24`、npm，目标 DSH `>=0.4.0-rc.1 <0.5.0-0`。已有项目以自己的脚本、Schema 和宿主版本为准。
 
@@ -25,7 +25,7 @@ description: 使用 DeepSeek Harness 的 dsh-plugin-hub 范式创建独立的 DS
 
 1. 阅读[框架来源与隔离](references/framework.md)，确认技能来自可信仓库。使用[创建脚本](scripts/new-framework.mjs)，它默认离线运行技能自带的原版 `framework:new` 生成器。针对其他版本或本地改动，可用 `--source` 指定可信的原版源码根目录。不要在 Skill 目录里开发业务。
 2. 从目标父目录执行下例。替换短名、标题和新目录。短名用 3–12 位小写字母或数字，以字母开头，避开 `hub` 和已有框架。目录必须在源仓库外且尚不存在。仅在用户指定公开市场时加 `--repo owner/repo`。
-3. 核验空市场、唯一标识及安装包边界。只要空框架时到此完成构建和验收，不自动附送示例。
+3. 检查生成项目的 `framework/client.jsx`。本版模板只注册工作台和包配置两个管理入口。使用旧模板创建新项目时检查并去掉重复的 `plugins.tab` 注册。核验空市场、唯一标识及安装包边界。只要空框架时到此完成构建和验收，不自动附送示例。
 
 ```sh
 node "$SKILL/scripts/new-framework.mjs" reading --title "阅读中心" --out ./dsh-reading-hub
